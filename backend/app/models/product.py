@@ -1,0 +1,54 @@
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import Boolean, Enum as SqlEnum, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base_class import Base, TimestampMixin
+
+
+class ProductType(StrEnum):
+    LOOSE = "loose"
+    PACKAGED = "packaged"
+
+
+class Product(TimestampMixin, Base):
+    __tablename__ = "products"
+    __table_args__ = (
+        UniqueConstraint("store_id", "sku", name="uq_products_store_sku"),
+        UniqueConstraint("store_id", "barcode", name="uq_products_store_barcode"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), nullable=False)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    unit_id: Mapped[int] = mapped_column(ForeignKey("units.id", ondelete="RESTRICT"), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    sku: Mapped[str | None] = mapped_column(String(64))
+    barcode: Mapped[str | None] = mapped_column(String(64))
+    product_type: Mapped[ProductType] = mapped_column(
+        SqlEnum(ProductType, values_callable=lambda enum: [item.value for item in enum]),
+        nullable=False,
+    )
+    purchase_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    selling_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    low_stock_threshold: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    store: Mapped["Store"] = relationship(back_populates="products")
+    category: Mapped["Category"] = relationship(back_populates="products")
+    unit: Mapped["Unit"] = relationship(back_populates="products")
+    inventory: Mapped["Inventory"] = relationship(
+        back_populates="product",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+    inventory_transactions: Mapped[list["InventoryTransaction"]] = relationship(
+        back_populates="product",
+        cascade="all, delete-orphan",
+    )
+    purchase_items: Mapped[list["PurchaseItem"]] = relationship(back_populates="product")
+    sale_items: Mapped[list["SaleItem"]] = relationship(back_populates="product")

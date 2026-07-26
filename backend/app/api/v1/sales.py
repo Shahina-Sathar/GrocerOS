@@ -1,0 +1,70 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.dependencies import get_current_user
+from app.db.session import get_session
+from app.models.user import User, UserRole
+from app.repositories.sale_repository import get_sale, list_sales
+from app.schemas.sale import SaleCreate, SaleRead, SaleReturnCreate
+from app.services.sale_service import create_sale, return_sale_items
+
+router = APIRouter()
+
+
+@router.get("", response_model=list[SaleRead])
+async def read_sales(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """List sales for the current store, most recent first."""
+    return await list_sales(session, current_user.store_id, limit=limit, offset=offset)
+
+
+@router.post("", response_model=SaleRead, status_code=status.HTTP_201_CREATED)
+async def create_sale_endpoint(
+    sale_in: SaleCreate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Create a sale and automatically reduce inventory."""
+    return await create_sale(session, current_user.store_id, sale_in, current_user.id)
+
+
+@router.get("/{sale_id}", response_model=SaleRead)
+async def read_sale(
+    sale_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Get a single sale with its line items."""
+    sale = await get_sale(session, current_user.store_id, sale_id)
+    if sale is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+    return sale
+
+
+@router.post("/{sale_id}/return", response_model=SaleRead)
+async def return_sale_items_endpoint(
+    sale_id: int,
+    return_in: SaleReturnCreate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Process a return for items in a sale."""
+    _ensure_can_bill(current_user)
+    sale = await get_sale(session, current_user.store_id, sale_id)
+    if sale is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+    return await return_sale_items(
+        session,
+        current_user.store_id,
+        sale,
+        return_in,
+        current_user.id,
+    )
+
+
+def _ensure_can_bill(user: User) -> None:
+    _ = user  # All roles including cashier can bill, but not return

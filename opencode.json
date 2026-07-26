@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+
+  "agent": {
+    "plan": {
+      "mode": "primary",
+      "prompt": "{file:./.opencode/agents/plan.md}"
+      },
+      
+    "build": {
+      "mode": "primary",
+      "model": "opencode/deepseek-v4-flash",
+      "prompt": "{file:./.opencode/agents/build.md}"
+      },
+
+    "build-pro": {
+      "description": "Handles complex, security-sensitive, architectural, or failed implementation work",
+      "mode": "subagent",
+      "model": "opencode-go/qwen-3.7-plus",
+      "prompt": "{file:./.opencode/agents/build-pro.md}"
+      }
+    }
+}
+  
