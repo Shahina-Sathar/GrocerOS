@@ -37,15 +37,33 @@ apt-get install -y \
     gnupg \
     lsb-release
 
+# Detect Debian/Ubuntu codename, fall back to bookworm for unsupported releases
+RELEASE=$(lsb_release -cs)
+case "$RELEASE" in
+    jammy|noble|bookworm|bullseye)
+        DOCKER_RELEASE="$RELEASE"
+        ;;
+    *)
+        echo "   ⚠️  No official Docker repo for '$RELEASE', using 'bookworm' (Debian 12) instead."
+        DOCKER_RELEASE="bookworm"
+        ;;
+esac
+
 # Add Docker's official GPG key
 mkdir -p /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+curl -fsSL https://download.docker.com/linux/debian/gpg | \
     gpg --dearmor -o /etc/apt/keyrings/docker.gpg
 
-# Add Docker repository
+# Add Docker repository (use debian path for Debian, ubuntu for Ubuntu)
+if [ -f /etc/debian_version ]; then
+    DOCKER_REPO="https://download.docker.com/linux/debian"
+else
+    DOCKER_REPO="https://download.docker.com/linux/ubuntu"
+fi
+
 echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
-  https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | \
+  $DOCKER_REPO $DOCKER_RELEASE stable" | \
   tee /etc/apt/sources.list.d/docker.list > /dev/null
 
 apt-get update -y
