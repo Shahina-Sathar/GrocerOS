@@ -1,23 +1,4 @@
 services:
-  # ─── PostgreSQL Database ───────────────────────────────────────────────────
-  db:
-    image: postgres:16-alpine
-    restart: always
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-groceros}
-      POSTGRES_USER: ${POSTGRES_USER:-groceros}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - internal
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-groceros} -d ${POSTGRES_DB:-groceros}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   # ─── FastAPI Backend ───────────────────────────────────────────────────────
   backend:
     build:
@@ -25,15 +6,12 @@ services:
       dockerfile: Dockerfile.prod
     restart: always
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-groceros}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-groceros}
+      DATABASE_URL: ${SUPABASE_DATABASE_URL:?SUPABASE_DATABASE_URL must be set}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       ENVIRONMENT: production
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-https://groceros.koroth.xyz}
     networks:
       - internal
-    depends_on:
-      db:
-        condition: service_healthy
 
   # ─── Nginx Frontend ────────────────────────────────────────────────────────
   frontend:
@@ -47,11 +25,6 @@ services:
       - internal
     depends_on:
       - backend
-
-# ─── Persistent volumes ───────────────────────────────────────────────────────
-volumes:
-  postgres_data:
-    driver: local
 
 # ─── Internal network ─────────────────────────────────────────────────────────
 networks:

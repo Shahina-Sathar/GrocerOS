@@ -16,11 +16,11 @@ jobs:
       - name: Setup SSH
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.ORACLE_SSH_KEY }}
+          ssh-private-key: ${{ secrets.GCP_SSH_KEY }}
 
-      - name: Deploy to Oracle Cloud
+      - name: Deploy to GCP
         run: |
-          ssh -o StrictHostKeyChecking=no ${{ secrets.ORACLE_SSH_USER }}@${{ secrets.ORACLE_VM_IP }} '
+          ssh -o StrictHostKeyChecking=no ${{ secrets.GCP_USERNAME }}@${{ secrets.GCP_VM_IP }} '
             cd /opt/groceros
             git pull origin main
             bash scripts/deploy.sh

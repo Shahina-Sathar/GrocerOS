@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
 # GrocerOS - Deployment Script
-# Pulls latest code, builds, migrates DB, and starts services.
+# Pulls latest code, builds, starts services (Supabase is the remote DB).
 # Usage: bash scripts/deploy.sh
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -15,55 +15,54 @@ echo "  GrocerOS - Deployment"
 echo "============================================"
 
 # ── 1. Pull latest code ──────────────────────────────────────────────────────
-echo "[1/6] Pulling latest code..."
+echo "[1/5] Pulling latest code..."
 git pull origin main
 
 # ── 2. Generate .env.production if missing ───────────────────────────────────
 if [ ! -f .env.production ]; then
-    echo "[2/6] Generating environment file..."
+    echo "[2/5] Generating environment file..."
     cp .env.production.example .env.production
 
-    # Generate secure passwords if not set
-    if grep -q "REPLACE_WITH_SECURE_PASSWORD" .env.production; then
-        POSTGRES_PASSWORD=$(openssl rand -base64 32)
-        sed -i "s/REPLACE_WITH_SECURE_PASSWORD/$POSTGRES_PASSWORD/" .env.production
-        echo "   Generated POSTGRES_PASSWORD"
-    fi
-
+    # Generate secure SECRET_KEY if not set
     if grep -q "REPLACE_WITH_64_CHAR_RANDOM_STRING" .env.production; then
         SECRET_KEY=$(openssl rand -hex 32)
         sed -i "s/REPLACE_WITH_64_CHAR_RANDOM_STRING/$SECRET_KEY/" .env.production
         echo "   Generated SECRET_KEY"
     fi
+
+    echo "   ⚠️  You MUST edit .env.production and set SUPABASE_DATABASE_URL!"
+    echo "   Get it from: Supabase Dashboard > Project Settings > Database > Connection String"
+    echo "   Use the 'Session pooler' connection string (port 6543)."
+    exit 1
 else
-    echo "[2/6] Environment file exists, skipping generation."
+    echo "[2/5] Environment file exists."
+fi
+
+# Ensure SUPABASE_DATABASE_URL is set
+if grep -q "REPLACE_WITH_SUPABASE_CONNECTION_STRING" .env.production; then
+    echo "   ❌ SUPABASE_DATABASE_URL is not set in .env.production!"
+    echo "   Edit the file and set it before deploying."
+    exit 1
 fi
 
 # ── 3. Build images ──────────────────────────────────────────────────────────
-echo "[3/6] Building Docker images..."
+echo "[3/5] Building Docker images..."
 docker compose -f docker-compose.prod.yml --env-file .env.production build --pull
 
 # ── 4. Start services ────────────────────────────────────────────────────────
-echo "[4/6] Starting services..."
+echo "[4/5] Starting services..."
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 
-# ── 5. Wait for database and run migrations ──────────────────────────────────
-echo "[5/6] Waiting for database to be ready..."
+# ── 5. Verify health ─────────────────────────────────────────────────────────
+echo "[5/5] Verifying deployment..."
 sleep 5
-
-echo "   Running database migrations..."
-docker compose -f docker-compose.prod.yml exec -T backend alembic upgrade head || true
-
-# ── 6. Verify health ─────────────────────────────────────────────────────────
-echo "[6/6] Verifying deployment..."
-sleep 3
 
 HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/health || echo "000")
 if [ "$HEALTH" = "200" ]; then
     echo "   ✅ Health check passed!"
 else
     echo "   ⚠️  Health check returned: $HEALTH"
-    echo "   Services may need a moment to start."
+    echo "   Check logs: docker compose -f docker-compose.prod.yml logs backend"
 fi
 
 # ── Status ───────────────────────────────────────────────────────────────────

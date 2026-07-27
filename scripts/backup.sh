@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
 # GrocerOS - Database Backup Script
-# Creates a compressed PostgreSQL dump and manages retention.
+# Supabase provides automated daily backups (free tier included).
+# This script is for ON-DEMAND exports using Supabase direct connection.
 # Usage: bash scripts/backup.sh
-# Cron:  0 2 * * * /opt/groceros/scripts/backup.sh
+# Cron:  0 2 * * * /opt/groceros/scripts/backup.sh (optional — Supabase has auto-backups)
 # ──────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -21,13 +22,36 @@ echo "============================================"
 echo "  GrocerOS - Database Backup"
 echo "============================================"
 
-# ── 1. Create backup ────────────────────────────────────────────────────────
-echo "[1/3] Creating database backup..."
-docker compose -f docker-compose.prod.yml exec -T db \
-    pg_dump -U groceros -d groceros | gzip > "$BACKUP_FILE"
+# ── 0. Load environment ──────────────────────────────────────────────────────
+if [ ! -f .env.production ]; then
+    echo "❌ .env.production not found. Cannot determine database URL."
+    exit 1
+fi
 
-BACKUP_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
-echo "   Backup created: $BACKUP_FILE ($BACKUP_SIZE)"
+# Extract database URL from env file
+DATABASE_URL=$(grep SUPABASE_DATABASE_URL .env.production | cut -d= -f2- | tr -d '"' | tr -d "'")
+
+if [ -z "$DATABASE_URL" ] || echo "$DATABASE_URL" | grep -q "REPLACE_WITH"; then
+    echo "❌ SUPABASE_DATABASE_URL not configured in .env.production"
+    exit 1
+fi
+
+# ── 1. Create backup using pg_dump ───────────────────────────────────────────
+echo "[1/3] Creating database backup from Supabase..."
+
+# pg_dump needs libpq connection string; asyncpg format won't work
+# Convert asyncpg:// to postgresql:// for pg_dump compatibility
+PG_URL=$(echo "$DATABASE_URL" | sed 's/postgresql+asyncpg/postgresql/')
+
+if command -v pg_dump &> /dev/null; then
+    pg_dump "$PG_URL" | gzip > "$BACKUP_FILE"
+    BACKUP_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+    echo "   Backup created: $BACKUP_FILE ($BACKUP_SIZE)"
+else
+    echo "   ⚠️  pg_dump not found. Install with: apt-get install postgresql-client"
+    echo "   Skipping on-demand backup. Supabase daily auto-backups are still active."
+    exit 0
+fi
 
 # ── 2. Cleanup old backups ──────────────────────────────────────────────────
 echo "[2/3] Cleaning up backups older than $RETENTION_DAYS days..."
