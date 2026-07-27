@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "react-hot-toast";
@@ -7,7 +8,27 @@ import { ErrorBoundary } from "./components/error/ErrorBoundary";
 import { AppLayout } from "./components/layout/AppLayout";
 import { OfflineIndicator } from "./components/ui/OfflineIndicator";
 import { useInstallPrompt } from "./hooks/useInstallPrompt";
-import { LoginPage, DashboardPage, ProductsPage, SuppliersPage, PurchasesPage, BillingPage } from "./pages";
+
+// ─── Lazy-loaded pages (code splitting) ─────────────────────────────────────
+// Pages use named exports, so we wrap with .then() to provide a default
+const LoginPage = lazy(() => import("./pages/LoginPage").then(m => ({ default: m.LoginPage })));
+const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
+const ProductsPage = lazy(() => import("./pages/ProductsPage").then(m => ({ default: m.ProductsPage })));
+const SuppliersPage = lazy(() => import("./pages/SuppliersPage").then(m => ({ default: m.SuppliersPage })));
+const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
+const BillingPage = lazy(() => import("./pages/BillingPage").then(m => ({ default: m.BillingPage })));
+
+// ─── Loading fallback ────────────────────────────────────────────────────────
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center py-20">
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" />
+        <p className="text-sm text-slate-500">Loading...</p>
+      </div>
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -40,52 +61,54 @@ function AppContent() {
           Install App
         </button>
       )}
-      <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route element={<ProtectedRoute />}>
-                <Route
-                  path="/"
-                  element={
-                    <AppLayout>
-                      <DashboardPage />
-                    </AppLayout>
-                  }
-                />
-                <Route
-                  path="/products"
-                  element={
-                    <AppLayout>
-                      <ProductsPage />
-                    </AppLayout>
-                  }
-                />
-                <Route
-                  path="/suppliers"
-                  element={
-                    <AppLayout>
-                      <SuppliersPage />
-                    </AppLayout>
-                  }
-                />
-                <Route
-                  path="/purchases"
-                  element={
-                    <AppLayout>
-                      <PurchasesPage />
-                    </AppLayout>
-                  }
-                />
-                <Route
-                  path="/billing"
-                  element={
-                    <AppLayout>
-                      <BillingPage />
-                    </AppLayout>
-                  }
-                />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<ProtectedRoute />}>
+            <Route
+              path="/"
+              element={
+                <AppLayout>
+                  <DashboardPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/products"
+              element={
+                <AppLayout>
+                  <ProductsPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/suppliers"
+              element={
+                <AppLayout>
+                  <SuppliersPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/purchases"
+              element={
+                <AppLayout>
+                  <PurchasesPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/billing"
+              element={
+                <AppLayout>
+                  <BillingPage />
+                </AppLayout>
+              }
+            />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }
