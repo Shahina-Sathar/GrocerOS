@@ -1,5 +1,5 @@
 import { useState, useEffect, FormEvent } from "react";
-import { supplierService, Supplier } from "../services/supplierService";
+import { supplierService, Supplier, SupplierUpdate } from "../services/supplierService";
 import { getApiError } from "../services/api";
 import { Card, Button, Input } from "../components/ui";
 import { useAuth } from "../contexts/AuthContext";
@@ -15,6 +15,7 @@ export function SuppliersPage() {
   const [address, setAddress] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const loadSuppliers = async () => {
     setIsLoading(true);
@@ -33,28 +34,62 @@ export function SuppliersPage() {
     loadSuppliers();
   }, []);
 
+  const resetForm = () => {
+    setName("");
+    setPhone("");
+    setEmail("");
+    setAddress("");
+    setShowForm(false);
+    setEditingId(null);
+  };
+
+  const startEdit = (supplier: Supplier) => {
+    setName(supplier.name);
+    setPhone(supplier.phone || "");
+    setEmail(supplier.email || "");
+    setAddress(supplier.address || "");
+    setEditingId(supplier.id);
+    setShowForm(true);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setIsSubmitting(true);
     setError("");
     try {
-      await supplierService.create({
-        name: name.trim(),
-        phone: phone.trim() || null,
-        email: email.trim() || null,
-        address: address.trim() || null,
-      });
-      setName("");
-      setPhone("");
-      setEmail("");
-      setAddress("");
-      setShowForm(false);
+      if (editingId) {
+        const update: SupplierUpdate = {
+          name: name.trim(),
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          address: address.trim() || null,
+        };
+        await supplierService.update(editingId, update);
+      } else {
+        await supplierService.create({
+          name: name.trim(),
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          address: address.trim() || null,
+        });
+      }
+      resetForm();
       await loadSuppliers();
     } catch (err) {
       setError(getApiError(err));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (supplier: Supplier) => {
+    if (!confirm(`Deactivate supplier "${supplier.name}"?`)) return;
+    try {
+      await supplierService.delete(supplier.id);
+      await loadSuppliers();
+    } catch (err) {
+      setError(getApiError(err));
     }
   };
 
@@ -67,8 +102,8 @@ export function SuppliersPage() {
           {showForm ? (
             <>
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold">New Supplier</h2>
-                <Button variant="ghost" size="sm" onClick={() => setShowForm(false)} type="button">
+                <h2 className="text-base font-semibold">{editingId ? "Edit Supplier" : "New Supplier"}</h2>
+                <Button variant="ghost" size="sm" onClick={resetForm} type="button">
                   Cancel
                 </Button>
               </div>
@@ -89,7 +124,7 @@ export function SuppliersPage() {
                 <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="supplier@example.com" />
                 <Input label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address" />
                 <Button type="submit" loading={isSubmitting} disabled={!name.trim()}>
-                  Add Supplier
+                  {editingId ? "Update Supplier" : "Add Supplier"}
                 </Button>
               </form>
             </>
@@ -109,8 +144,13 @@ export function SuppliersPage() {
       )}
 
       <Card padding="none">
-        <div className="border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="text-base font-semibold">Suppliers</h2>
+          {canManage && (
+            <Button size="sm" onClick={() => setShowForm(true)} type="button" className="hidden xl:inline-flex">
+              Add Supplier
+            </Button>
+          )}
         </div>
 
         {isLoading ? (
@@ -129,11 +169,42 @@ export function SuppliersPage() {
                     {[supplier.phone, supplier.email, supplier.address].filter(Boolean).join(" · ") || "—"}
                   </p>
                 </div>
-                {!supplier.is_active && (
-                  <span className="mt-1 shrink-0 self-start rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 sm:mt-0">
-                    Inactive
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {!supplier.is_active && (
+                    <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                      Inactive
+                    </span>
+                  )}
+                  {canManage && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => startEdit(supplier)}
+                        type="button"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+                        </svg>
+                        <span className="sr-only">Edit</span>
+                      </Button>
+                      {supplier.is_active && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(supplier)}
+                          type="button"
+                          className="text-red-600 hover:text-red-700"
+                        >
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                          <span className="sr-only">Deactivate</span>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>

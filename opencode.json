@@ -7,6 +7,12 @@
       "type": "remote",
       "url": "https://mcp.supabase.com/mcp?project_ref=ktokhoprtqvsstjdhvcj&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching",
       "enabled": true
+    },
+    "gcloud": {
+      "type": "local",
+      "enabled": true,
+      "command": "npx",
+      "args": ["-y", "@google-cloud/gcloud-mcp"]
     }
   },
 

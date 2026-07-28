@@ -19,6 +19,14 @@ export interface SupplierCreate {
   notes?: string | null;
 }
 
+export interface SupplierUpdate {
+  name?: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}
+
 export const supplierService = {
   getAll: async (search?: string): Promise<Supplier[]> => {
     const { data } = await api.get<Supplier[]>("/suppliers", {
@@ -34,6 +42,16 @@ export const supplierService = {
 
   create: async (supplier: SupplierCreate): Promise<Supplier> => {
     const { data } = await api.post<Supplier>("/suppliers", supplier);
+    return data;
+  },
+
+  update: async (id: number, supplier: SupplierUpdate): Promise<Supplier> => {
+    const { data } = await api.patch<Supplier>(`/suppliers/${id}`, supplier);
+    return data;
+  },
+
+  delete: async (id: number): Promise<Supplier> => {
+    const { data } = await api.delete<Supplier>(`/suppliers/${id}`);
     return data;
   },
 };
