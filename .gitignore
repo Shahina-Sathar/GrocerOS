@@ -66,5 +66,14 @@ backups/
 
 # OpenCode
 .opencode/node_modules/
-frontend/tsconfig.tsbuildinfo
+
+# Environment files (actuals — examples are committed)
+.env
+.env.local
 .env.production
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Auto-generated
+frontend/vite.config.d.ts

@@ -16,7 +16,10 @@ echo "============================================"
 
 # ── 1. Pull latest code ──────────────────────────────────────────────────────
 echo "[1/5] Pulling latest code..."
-git pull origin main
+if [ "$EUID" -eq 0 ] && ! git config --global --get safe.directory "$APP_DIR" > /dev/null 2>&1; then
+    git config --global --add safe.directory "$APP_DIR"
+fi
+git pull origin main 2>/dev/null || echo "   ⚠️  git pull failed. Pull manually: cd $APP_DIR && git pull origin main"
 
 # ── 2. Generate .env.production if missing ───────────────────────────────────
 if [ ! -f .env.production ]; then

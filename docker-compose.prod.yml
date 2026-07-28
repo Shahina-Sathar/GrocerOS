@@ -1,3 +1,10 @@
+# ─── GrocerOS: Production ─────────────────────────────────────────────────────
+# Usage: docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+# Database: Supabase (managed PostgreSQL via pooler)
+# Backend:  1 uvicorn worker, health checks, non-root user
+# Frontend: Nginx (static build, port 80)
+# ───────────────────────────────────────────────────────────────────────────────
+
 services:
   # ─── FastAPI Backend ───────────────────────────────────────────────────────
   backend:

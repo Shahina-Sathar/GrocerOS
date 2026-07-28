@@ -1,3 +1,10 @@
+# ─── GrocerOS: Local Development ──────────────────────────────────────────────
+# Usage: docker compose up
+# Database: Local PostgreSQL (port 5432, auto-created)
+# Backend:  http://localhost:8000 (hot reload)
+# Frontend: http://localhost:5173 (Vite dev server)
+# ───────────────────────────────────────────────────────────────────────────────
+
 services:
   db:
     image: postgres:16-alpine
