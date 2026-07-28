@@ -27,7 +27,7 @@ services:
       dockerfile: Dockerfile.prod
     restart: always
     ports:
-      - "80:80"
+      - "127.0.0.1:8080:80"
     networks:
       - internal
     depends_on:
