@@ -230,7 +230,17 @@ export function PurchasesPage() {
 
               {items.length === 0 && (
                 <div className="px-4 py-6 text-center text-sm text-slate-600">
-                  No items added yet. Click "Add Item" to start.
+                  {products.length === 0 ? (
+                    <>
+                      No products available.{" "}
+                      <a href="/products" className="text-teal-700 underline">
+                        Add products first
+                      </a>
+                      {" "}before recording a purchase.
+                    </>
+                  ) : (
+                    'Click "Add Item" to start.'
+                  )}
                 </div>
               )}
 
