@@ -140,17 +140,11 @@ class TestDeliveryTracking:
         assert "delivery_fee" in SaleRead.model_fields
         assert "expected_delivery_minutes" in SaleRead.model_fields
 
-    def test_delivery_constants_exist(self):
-        from app.services.sale_service import FREE_DELIVERY_MIN, DELIVERY_FEE
-        assert FREE_DELIVERY_MIN == Decimal("89.00")
-        assert DELIVERY_FEE == Decimal("20.00")
-
-    def test_create_sale_has_delivery_logic(self):
+    def test_create_sale_has_delivery_fields(self):
         from app.services.sale_service import create_sale
         import inspect
         source = inspect.getsource(create_sale)
         assert "delivery_fee" in source
-        assert "FREE_DELIVERY_MIN" in source
         assert "delivery_status" in source
 
     def test_sale_api_router(self):

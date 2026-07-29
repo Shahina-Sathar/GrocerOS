@@ -1,10 +1,6 @@
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-
-# Delivery configuration
-FREE_DELIVERY_MIN = Decimal("89.00")  # Free delivery for orders >= Rs 89
-DELIVERY_FEE = Decimal("20.00")       # Flat delivery fee for smaller orders
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.inventory_transaction import InventoryTransactionType
@@ -73,12 +69,7 @@ async def create_sale(
             detail="Discount cannot exceed subtotal",
         )
 
-    # Delivery fee: free if subtotal >= FREE_DELIVERY_MIN, otherwise flat fee
-    delivery_fee = Decimal("0.00")
-    if subtotal < FREE_DELIVERY_MIN:
-        delivery_fee = DELIVERY_FEE
-
-    total_amount = _money(net_total + delivery_fee)
+    total_amount = _money(net_total)
 
     sale = Sale(
         store_id=store_id,
@@ -91,7 +82,7 @@ async def create_sale(
         payment_method=_clean_optional(data.payment_method),
         notes=_clean_optional(data.notes),
         created_by_id=created_by_id,
-        delivery_fee=delivery_fee,
+        delivery_fee=Decimal("0.00"),
         delivery_status="pending",
         expected_delivery_minutes=30,
     )
