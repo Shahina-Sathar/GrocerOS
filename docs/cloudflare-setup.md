@@ -3,7 +3,7 @@
 ## Overview
 Protect your GrocerOS site with Cloudflare's free WAF, SSL, and DDoS protection.
 
-**Domain:** `groceros.koroth.xyz`  
+**Domain:** `millx.in`  
 **Cost:** Free (Cloudflare Free Plan)
 
 ---
@@ -19,11 +19,11 @@ Protect your GrocerOS site with Cloudflare's free WAF, SSL, and DDoS protection.
 ## Step 2: Add Your Domain
 
 1. Click **"Add a site"**
-2. Enter: `koroth.xyz`
+2. Enter: `millx.in`
 3. Click **"Continue"**
 4. Select **Free** plan → **Continue**
 
-> ⚠️ If `koroth.xyz` is already managed by Cloudflare (e.g., for other subdomains), skip to Step 4.
+> ⚠️ If `millx.in` is already managed by Cloudflare (e.g., for other subdomains), skip to Step 4.
 
 ---
 
@@ -52,7 +52,7 @@ Once your domain is active on Cloudflare:
 | Field | Value |
 |-------|-------|
 | Type | `A` |
-| Name | `groceros` |
+| Name | `@` (root domain) or `millx` |
 | IPv4 address | `<YOUR_ORACLE_VM_IP>` |
 | Proxy status | ✅ **Proxied** (orange cloud) |
 | TTL | Auto |
@@ -129,8 +129,8 @@ Create a page rule for static assets:
 
 | URL Pattern | Setting | Value |
 |-------------|---------|-------|
-| `groceros.koroth.xyz/assets/*` | Cache Level | Cache Everything |
-| `groceros.koroth.xyz/assets/*` | Edge Cache TTL | 30 days |
+| `millx.in/assets/*` | Cache Level | Cache Everything |
+| `millx.in/assets/*` | Edge Cache TTL | 30 days |
 
 ---
 
@@ -138,7 +138,7 @@ Create a page rule for static assets:
 
 After all setup is complete and your VM is running:
 
-1. Visit **https://groceros.koroth.xyz**
+1. Visit **https://millx.in**
 2. Check:
    - ✅ URL shows `https://` (not http)
    - ✅ Green lock icon in browser
@@ -146,10 +146,10 @@ After all setup is complete and your VM is running:
    - ✅ PWA can be installed
    - ✅ API calls work (check browser DevTools Network tab)
 
-3. Test SSL: https://www.ssllabs.com/ssltest/analyze.html?d=groceros.koroth.xyz
+3. Test SSL: https://www.ssllabs.com/ssltest/analyze.html?d=millx.in
    - Should get A+ rating
 
-4. Test WAF: Try visiting `https://groceros.koroth.xyz/?test=<script>alert(1)</script>`
+4. Test WAF: Try visiting `https://millx.in/?test=<script>alert(1)</script>`
    - Should return Cloudflare challenge or block
 
 ---
@@ -181,4 +181,4 @@ After all setup is complete and your VM is running:
 
 3. **Analytics**: Go to **Analytics** → **Web Analytics** for traffic insights
 
-4. **Email routing (optional)**: If you want `orders@groceros.koroth.xyz` email, use Cloudflare Email Routing (free)
+4. **Email routing (optional)**: If you want `orders@millx.in` email, use Cloudflare Email Routing (free)

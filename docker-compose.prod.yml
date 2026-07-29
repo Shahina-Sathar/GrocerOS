@@ -16,7 +16,7 @@ services:
       DATABASE_URL: ${SUPABASE_DATABASE_URL:?SUPABASE_DATABASE_URL must be set}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       ENVIRONMENT: production
-      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-https://groceros.koroth.xyz}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-https://millx.in}
     networks:
       - internal
 

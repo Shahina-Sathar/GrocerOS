@@ -77,7 +77,7 @@ echo ""
 echo "Service status:"
 docker compose -f docker-compose.prod.yml ps
 echo ""
-echo "Access your app at: https://groceros.koroth.xyz"
+echo "Access your app at: https://millx.in"
 echo ""
 echo "Useful commands:"
 echo "  docker compose -f docker-compose.prod.yml logs -f    # View logs"

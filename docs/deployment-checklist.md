@@ -7,7 +7,7 @@ Use this checklist to track your progress deploying GrocerOS to production.
 ## Phase 1: Prerequisites
 
 - [ ] GitHub repository created and code pushed
-- [ ] Domain purchased (e.g., `groceros.koroth.xyz`)
+- [ ] Domain purchased (e.g., `millx.in`)
 - [ ] Cloudflare account created (Free plan)
 - [ ] Domain added to Cloudflare, nameservers updated
 - [ ] GCP account created (Free Trial $300 credit, then free tier)
@@ -16,7 +16,7 @@ Use this checklist to track your progress deploying GrocerOS to production.
 
 ## Phase 2: Cloudflare DNS Setup
 
-- [ ] DNS record added: `groceros.koroth.xyz` → VM IP (Proxied ✅)
+- [ ] DNS record added: `millx.in` → VM IP (Proxied ✅)
 - [ ] SSL/TLS mode set to "Full (Strict)"
 - [ ] "Always Use HTTPS" enabled
 - [ ] Security Level set to "Medium"
@@ -70,7 +70,7 @@ Use this checklist to track your progress deploying GrocerOS to production.
 ## Phase 7: Post-Deployment Verification
 
 ### Basic Checks
-- [ ] App loads: `https://groceros.koroth.xyz`
+- [ ] App loads: `https://millx.in`
 - [ ] Green lock in browser (SSL working)
 - [ ] Login page renders correctly
 - [ ] PWA installable (check browser's install button)
