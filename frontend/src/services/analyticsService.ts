@@ -31,6 +31,16 @@ export interface TopProductItem {
   profit_margin: number;
 }
 
+export interface ExpiryAlertItem {
+  product_id: number;
+  product_name: string;
+  expiry_date: string;
+  batch_number: string;
+  days_remaining: number;
+  current_stock: number;
+  selling_price: number;
+}
+
 export interface LowStockAlert {
   product_id: number;
   product_name: string;
@@ -160,6 +170,13 @@ export const analyticsService = {
 
   getLowStock: async (): Promise<LowStockAlert[]> => {
     const { data } = await api.get<LowStockAlert[]>("/analytics/low-stock");
+    return data;
+  },
+
+  getExpiringSoon: async (withinDays: number = 7): Promise<ExpiryAlertItem[]> => {
+    const { data } = await api.get<ExpiryAlertItem[]>("/analytics/expiring-soon", {
+      params: { within_days: withinDays },
+    });
     return data;
   },
 

@@ -33,4 +33,7 @@ class User(TimestampMixin, Base):
         back_populates="created_by",
     )
     purchases: Mapped[list["Purchase"]] = relationship(back_populates="created_by")
-    sales: Mapped[list["Sale"]] = relationship(back_populates="created_by")
+    sales: Mapped[list["Sale"]] = relationship(back_populates="created_by", foreign_keys="Sale.created_by_id")
+    updated_sales: Mapped[list["Sale"]] = relationship(
+        back_populates="updated_by", foreign_keys="Sale.updated_by_id"
+    )

@@ -60,6 +60,19 @@ async def record_stock_movement(
     if commit:
         await session.commit()
         await session.refresh(transaction)
+        # Best-effort: propagate inventory change to the Meta catalog if the
+        # product is synced. Never let a Meta sync failure break the stock op.
+        if product.synced_to_whatsapp:
+            try:
+                from app.integrations.meta.catalog_sync import sync_inventory
+
+                await sync_inventory(session, store_id, [product_id])
+            except Exception:
+                import logging
+
+                logging.getLogger(__name__).exception(
+                    "Meta inventory sync failed for product %s", product_id
+                )
     else:
         await session.flush()
 

@@ -1,4 +1,6 @@
-from sqlalchemy import Boolean, String
+from decimal import Decimal
+
+from sqlalchemy import Boolean, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -12,6 +14,11 @@ class Store(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(30))
     address: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 8))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(11, 8))
+    open_hour: Mapped[int] = mapped_column(Integer, default=7, nullable=False)
+    close_hour: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    notification_phone: Mapped[str | None] = mapped_column(String(30))
 
     users: Mapped[list["User"]] = relationship(back_populates="store", cascade="all, delete-orphan")
     categories: Mapped[list["Category"]] = relationship(
@@ -31,3 +38,11 @@ class Store(TimestampMixin, Base):
         cascade="all, delete-orphan",
     )
     sales: Mapped[list["Sale"]] = relationship(back_populates="store", cascade="all, delete-orphan")
+    whatsapp_customers: Mapped[list["WhatsAppCustomer"]] = relationship(
+        back_populates="store", cascade="all, delete-orphan"
+    )
+    whatsapp_config: Mapped["StoreWhatsAppConfig | None"] = relationship(
+        back_populates="store",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )

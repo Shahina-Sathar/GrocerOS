@@ -130,6 +130,18 @@ class ReorderSuggestion(BaseSchema):
     priority: str = "low"  # critical, high, medium, low
 
 
+# ─── Expiry Alerts ─────────────────────────────────────────────────────────────
+
+class ExpiryAlertItem(BaseSchema):
+    product_id: int
+    product_name: str
+    expiry_date: str
+    batch_number: str = ""
+    days_remaining: int = 0
+    current_stock: float = 0.0
+    selling_price: Decimal = Decimal("0.00")
+
+
 # ─── Seasonal Trends ──────────────────────────────────────────────────────────
 
 class SeasonalTrendPoint(BaseSchema):

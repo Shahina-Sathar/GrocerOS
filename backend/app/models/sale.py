@@ -24,13 +24,25 @@ class Sale(TimestampMixin, Base):
     delivery_status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)
     delivery_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     expected_delivery_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    order_source: Mapped[str] = mapped_column(String(20), default="pos", nullable=False)
+    delivery_address: Mapped[str | None] = mapped_column(Text)
+    whatsapp_conversation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("whatsapp_conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    whatsapp_customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("whatsapp_customers.id", ondelete="SET NULL"), nullable=True
+    )
+    delivery_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    meta_order_reference: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
 
     store: Mapped["Store"] = relationship(back_populates="sales")
     items: Mapped[list["SaleItem"]] = relationship(
         back_populates="sale",
         cascade="all, delete-orphan",
     )
-    created_by: Mapped["User"] = relationship(back_populates="sales")
+    created_by: Mapped["User"] = relationship(back_populates="sales", foreign_keys=[created_by_id])
+    updated_by: Mapped["User | None"] = relationship(back_populates="updated_sales", foreign_keys=[updated_by_id])
 
 
 class SaleItem(TimestampMixin, Base):

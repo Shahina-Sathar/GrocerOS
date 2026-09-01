@@ -41,6 +41,12 @@ function mapProducts(
     lowStockThreshold: Number(p.low_stock_threshold),
     purchasePrice: Number(p.purchase_price),
     sellingPrice: Number(p.selling_price),
+    isClearance: p.is_clearance ?? false,
+    clearancePrice: p.clearance_price ? Number(p.clearance_price) : null,
+    clearanceDiscountPercent: p.clearance_discount_percent ? Number(p.clearance_discount_percent) : null,
+    clearanceImageUrl: p.clearance_image_url ?? null,
+    clearanceDescription: p.clearance_description ?? null,
+    syncedToWhatsapp: p.synced_to_whatsapp ?? false,
   }));
 }
 

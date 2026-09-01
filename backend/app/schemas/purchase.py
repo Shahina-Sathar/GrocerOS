@@ -10,6 +10,8 @@ class PurchaseItemCreate(BaseSchema):
     product_id: int
     quantity: Decimal = Field(gt=0, decimal_places=3)
     unit_cost: Decimal = Field(ge=0, decimal_places=2)
+    expiry_date: date | None = Field(default=None)
+    batch_number: str | None = Field(default=None, max_length=80)
 
 
 class PurchaseCreate(BaseSchema):
@@ -28,6 +30,8 @@ class PurchaseItemRead(BaseSchema):
     quantity: Decimal
     unit_cost: Decimal
     line_total: Decimal
+    expiry_date: date | None = None
+    batch_number: str | None = None
 
 
 class PurchaseRead(BaseSchema):

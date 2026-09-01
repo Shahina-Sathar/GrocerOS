@@ -3,6 +3,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Modal } from "../components/ui/Modal";
+import { Button } from "../components/ui/Button";
+import { ClearanceModal } from "../components/clearance/ClearanceModal";
 import { formatMoney } from "../utils/formatters";
 import { analyticsService } from "../services/analyticsService";
 import { getApiError } from "../services/api";
@@ -11,6 +13,7 @@ import type {
   SalesTrendPoint,
   TopProductItem,
   LowStockAlert,
+  ExpiryAlertItem,
   CategoryBreakdown,
   DemandForecast,
   StockOutPrediction,
@@ -46,10 +49,16 @@ export function DashboardPage() {
   const [stockouts, setStockouts] = useState<StockOutPrediction[]>([]);
   const [reorders, setReorders] = useState<ReorderSuggestion[]>([]);
   const [affinity, setAffinity] = useState<ProductAffinity | null>(null);
+  const [expiringSoon, setExpiringSoon] = useState<ExpiryAlertItem[]>([]);
 
   // Loading states
   const [loading, setLoading] = useState(true);
+  const [loadingExpiry, setLoadingExpiry] = useState(false);
   const [loadingForecast, setLoadingForecast] = useState(false);
+
+  // Clearance modal state
+  const [clearanceProduct, setClearanceProduct] = useState<Pick<ExpiryAlertItem, 'product_id' | 'product_name' | 'selling_price'> | null>(null);
+  const [clearanceModalOpen, setClearanceModalOpen] = useState(false);
 
   // Modal state for AI predictions
   const [showPredictions, setShowPredictions] = useState(false);
@@ -57,26 +66,49 @@ export function DashboardPage() {
 
   const loadData = useCallback(async (p: Period) => {
     setLoading(true);
+    setLoadingExpiry(true);
     setError("");
+
+    if (user?.role === "cashier") {
+      // Cashiers only get limited data (no revenue/analytics)
+      try {
+        const [ls, ex] = await Promise.all([
+          analyticsService.getLowStock(),
+          analyticsService.getExpiringSoon(7),
+        ]);
+        setLowStock(ls);
+        setExpiringSoon(ex);
+      } catch (err) {
+        setError(getApiError(err));
+      } finally {
+        setLoading(false);
+        setLoadingExpiry(false);
+      }
+      return;
+    }
+
     try {
-      const [ov, tr, tp, ls, cat] = await Promise.all([
+      const [ov, tr, tp, ls, cat, ex] = await Promise.all([
         analyticsService.getOverview(p),
         analyticsService.getSalesTrend(p),
         analyticsService.getTopProducts(p),
         analyticsService.getLowStock(),
         analyticsService.getCategoryBreakdown(p),
+        analyticsService.getExpiringSoon(7),
       ]);
       setOverview(ov);
       setTrend(tr);
       setTopProducts(tp);
       setLowStock(ls);
       setCategories(cat);
+      setExpiringSoon(ex);
     } catch (err) {
       setError(getApiError(err));
     } finally {
       setLoading(false);
+      setLoadingExpiry(false);
     }
-  }, []);
+  }, [user?.role]);
 
   const loadPredictions = useCallback(async () => {
     setLoadingForecast(true);
@@ -140,52 +172,116 @@ export function DashboardPage() {
             </button>
           ))}
         </div>
-        <button
-          onClick={handleOpenPredictions}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-sm font-medium text-white hover:bg-teal-800"
-          type="button"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-          </svg>
-          AI Insights
-        </button>
+          {user?.role !== "cashier" && (
+            <button
+              onClick={handleOpenPredictions}
+              className="flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100"
+              type="button"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+              </svg>
+              AI Insights
+            </button>
+          )}
       </div>
 
-      {/* Overview metrics */}
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Metric
-          label="Revenue"
-          value={overview ? `₹${formatMoney(overview.total_revenue)}` : "—"}
-          loading={loading}
-        />
-        <Metric
-          label="Orders"
-          value={overview ? String(overview.total_orders) : "—"}
-          loading={loading}
-        />
-        <Metric
-          label="Profit"
-          value={overview ? `₹${formatMoney(overview.total_profit)}` : "—"}
-          loading={loading}
-        />
-        <Metric
-          label="Low Stock"
-          value={overview ? String(overview.low_stock_count) : "—"}
-          tone={(overview?.low_stock_count ?? 0) > 0 ? "warn" : undefined}
-          loading={loading}
-        />
-      </section>
+      {/* Overview metrics (hidden for cashiers) */}
+      {user?.role !== "cashier" && (
+        <>
+          <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Metric
+              label="Revenue"
+              value={overview ? `₹${formatMoney(overview.total_revenue)}` : "—"}
+              loading={loading}
+            />
+            <Metric
+              label="Orders"
+              value={overview ? String(overview.total_orders) : "—"}
+              loading={loading}
+            />
+            <Metric
+              label="Profit"
+              value={overview ? `₹${formatMoney(overview.total_profit)}` : "—"}
+              loading={loading}
+            />
+            <Metric
+              label="Low Stock"
+              value={overview ? String(overview.low_stock_count) : "—"}
+              tone={(overview?.low_stock_count ?? 0) > 0 ? "warn" : undefined}
+              loading={loading}
+            />
+          </section>
 
-      {/* Charts row */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SalesTrendChart data={trend} loading={loading} />
-        <TopProductsBar data={topProducts} loading={loading} />
-      </div>
+          {/* Charts row */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <SalesTrendChart data={trend} loading={loading} />
+            <TopProductsBar data={topProducts} loading={loading} />
+          </div>
+        </>
+      )}
 
-      {/* Third row: Category + Low Stock */}
+      {/* Expiring Soon */}
+      {expiringSoon.length > 0 && (
+        <Card>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-700">
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Expiring Soon
+          </h3>
+          {loadingExpiry ? (
+            <div className="h-32 animate-pulse rounded-md bg-slate-100" />
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {expiringSoon.slice(0, 6).map((item) => (
+                <div key={item.product_id} className="flex items-center justify-between py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{item.product_name}</p>
+                    <p className="text-xs text-slate-500">
+                      Batch: {item.batch_number || "N/A"} · Expires: {item.expiry_date}
+                      {item.batch_number && " · "}
+                      Stock: {Number(item.current_stock).toFixed(1)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {user?.role && user.role !== "cashier" && (
+                      <button
+                        type="button"
+                        className="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-200"
+                        onClick={() => {
+                          setClearanceProduct({
+                            product_id: item.product_id,
+                            product_name: item.product_name,
+                            selling_price: item.selling_price,
+                          });
+                          setClearanceModalOpen(true);
+                        }}
+                      >
+                        Clearance
+                      </button>
+                    )}
+                    <Badge variant={item.days_remaining <= 3 ? "danger" : "warn"}>
+                      {item.days_remaining} day{item.days_remaining !== 1 ? "s" : ""}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+              {expiringSoon.length > 6 && (
+                <p className="py-2 text-center text-xs text-slate-500">
+                  +{expiringSoon.length - 6} more
+                </p>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Third row: Category (hidden for cashiers) + Low Stock */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <CategoryPieChart data={categories} loading={loading} />
+        {user?.role !== "cashier" && (
+          <CategoryPieChart data={categories} loading={loading} />
+        )}
 
         <Card>
           <h3 className="mb-3 text-sm font-semibold text-slate-600">Low Stock Alerts</h3>
@@ -258,6 +354,26 @@ export function DashboardPage() {
           <AffinityTable affinity={affinity} />
         )}
       </Modal>
+
+      {clearanceProduct && (
+        <ClearanceModal
+          isOpen={clearanceModalOpen}
+          onClose={() => setClearanceModalOpen(false)}
+          productId={clearanceProduct.product_id}
+          productName={clearanceProduct.product_name}
+          sellingPrice={clearanceProduct.selling_price}
+          currentClearance={{
+            isClearance: false,
+            clearancePrice: null,
+            clearanceDiscountPercent: null,
+            clearanceImageUrl: null,
+            clearanceDescription: null,
+          }}
+          onSaved={() => {
+            analyticsService.getExpiringSoon(7).then(setExpiringSoon).catch(() => {});
+          }}
+        />
+      )}
     </>
   );
 }

@@ -66,6 +66,7 @@ backups/
 
 # OpenCode
 .opencode/node_modules/
+.opencode/plans/
 
 # Environment files (actuals — examples are committed)
 .env

@@ -9,6 +9,7 @@ from app.analytics.schemas import (
     AnalyticsConfig,
     CategoryBreakdown,
     DemandForecast,
+    ExpiryAlertItem,
     LowStockAlert,
     OverviewMetrics,
     PeriodParams,
@@ -24,6 +25,7 @@ from app.analytics.service import AnalyticsService
 from app.auth.dependencies import get_current_user
 from app.db.session import get_session
 from app.models.user import User
+from app.services.expiry_alert_service import get_expiring_soon
 
 router = APIRouter()
 
@@ -150,6 +152,16 @@ async def product_affinity(
         min_occurrences=min_occurrences,
         limit=limit,
     )
+
+
+@router.get("/expiring-soon", response_model=list[ExpiryAlertItem])
+async def expiring_soon(
+    within_days: int = Query(default=7, ge=1, le=90),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Products with batches expiring within `within_days` days."""
+    return await get_expiring_soon(session, current_user.store_id, within_days=within_days)
 
 
 @router.get("/config", response_model=AnalyticsConfig)

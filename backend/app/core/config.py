@@ -12,6 +12,17 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://groceros:groceros@localhost:5432/groceros"
     backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # GCS
+    gcs_bucket_name: str = ""
+    gcs_credentials_file: str = ""
+
+    # Platform-level WhatsApp kill switch
+    whatsapp_platform_enabled: bool = Field(default=False)
+
+    # Meta integration (app-level credentials; catalog/token live per-store in DB)
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+
     @field_validator("backend_cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: Any) -> str:

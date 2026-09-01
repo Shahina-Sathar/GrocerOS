@@ -1,7 +1,7 @@
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import Boolean, Enum as SqlEnum, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Enum as SqlEnum, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -37,6 +37,15 @@ class Product(TimestampMixin, Base):
     selling_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     low_stock_threshold: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # Clearance fields
+    is_clearance: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    clearance_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    clearance_discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    clearance_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clearance_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    synced_to_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    whatsapp_retailer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     store: Mapped["Store"] = relationship(back_populates="products")
     category: Mapped["Category"] = relationship(back_populates="products")

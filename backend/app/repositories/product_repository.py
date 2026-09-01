@@ -9,7 +9,7 @@ from app.models.product import Product
 async def get_product(session: AsyncSession, store_id: int, product_id: int) -> Product | None:
     result = await session.execute(
         select(Product)
-        .options(selectinload(Product.inventory))
+        .options(selectinload(Product.inventory), selectinload(Product.category), selectinload(Product.unit))
         .where(Product.store_id == store_id, Product.id == product_id)
     )
     return result.scalar_one_or_none()
@@ -47,7 +47,7 @@ async def list_products(
 ) -> list[Product]:
     query = (
         select(Product)
-        .options(selectinload(Product.inventory))
+        .options(selectinload(Product.inventory), selectinload(Product.category), selectinload(Product.unit))
         .where(Product.store_id == store_id)
         .order_by(Product.name)
     )

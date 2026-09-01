@@ -8,6 +8,8 @@ export interface PurchaseItem {
   quantity: number;
   unit_cost: number;
   line_total: number;
+  expiry_date: string | null;
+  batch_number: string | null;
 }
 
 export interface Purchase {
@@ -26,6 +28,8 @@ export interface PurchaseItemInput {
   product_id: number;
   quantity: number;
   unit_cost: number;
+  expiry_date?: string | null;
+  batch_number?: string | null;
 }
 
 export interface PurchaseCreate {

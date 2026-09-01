@@ -16,6 +16,8 @@ interface PurchaseItemEntry {
   product: Product;
   quantity: string;
   unitCost: string;
+  expiryDate: string;
+  batchNumber: string;
 }
 
 export function PurchasesPage() {
@@ -95,6 +97,8 @@ export function PurchasesPage() {
         product: products[0],
         quantity: "1",
         unitCost: String(products[0].purchasePrice),
+        expiryDate: "",
+        batchNumber: "",
       },
     ]);
   };
@@ -114,8 +118,8 @@ export function PurchasesPage() {
       prev.map((item, i) =>
         i === index
           ? {
+              ...item,
               product,
-              quantity: item.quantity,
               unitCost: String(product.purchasePrice),
             }
           : item
@@ -141,6 +145,8 @@ export function PurchasesPage() {
           product_id: item.product.id,
           quantity: Number(item.quantity),
           unit_cost: Number(item.unitCost),
+          expiry_date: item.expiryDate || null,
+          batch_number: item.batchNumber || null,
         })),
       };
 
@@ -276,6 +282,20 @@ export function PurchasesPage() {
                     step="0.01"
                     value={item.unitCost}
                     onChange={(e) => updateItem(index, { unitCost: e.target.value })}
+                    className="w-28"
+                  />
+                  <Input
+                    label="Expiry date"
+                    type="date"
+                    value={item.expiryDate}
+                    onChange={(e) => updateItem(index, { expiryDate: e.target.value })}
+                    className="w-36"
+                  />
+                  <Input
+                    label="Batch #"
+                    value={item.batchNumber}
+                    onChange={(e) => updateItem(index, { batchNumber: e.target.value })}
+                    placeholder="Optional"
                     className="w-28"
                   />
                   <div className="pb-2 text-sm text-slate-600">

@@ -47,6 +47,9 @@ class SaleRead(BaseSchema):
     delivery_status: str
     delivery_fee: Decimal
     expected_delivery_minutes: int
+    order_source: str = "pos"
+    delivery_address: str | None = None
+    delivery_distance_km: Decimal | None = None
     items: list[SaleItemRead]
 
 

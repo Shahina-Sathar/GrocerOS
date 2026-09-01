@@ -44,6 +44,12 @@ class ProductRead(ProductBase):
     store_id: int
     is_active: bool
     inventory: InventoryRead | None = None
+    is_clearance: bool = False
+    clearance_price: Decimal | None = None
+    clearance_discount_percent: Decimal | None = None
+    clearance_image_url: str | None = None
+    clearance_description: str | None = None
+    synced_to_whatsapp: bool = False
 
 class StockAdjustment(BaseSchema):
     quantity_change: Decimal = Field(...)

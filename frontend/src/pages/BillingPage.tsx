@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { Card, Button, Input, Select } from "../components/ui";
+import { Badge } from "../components/ui/Badge";
 import { productService } from "../services/productService";
 import { saleService, Sale, SaleCreate } from "../services/saleService";
 import { getApiError } from "../services/api";
@@ -10,6 +11,7 @@ import { unitService } from "../services/unitService";
 import { Product, ApiProduct } from "../types/product";
 import { Category } from "../types/category";
 import { Unit } from "../types/unit";
+import { whatsappOrderService } from "../services/whatsappOrderService";
 
 interface CartItem {
   product: Product;
@@ -18,7 +20,7 @@ interface CartItem {
   lineTotal: number;
 }
 
-type ViewMode = "pos" | "history" | "invoice";
+type ViewMode = "pos" | "history" | "invoice" | "whatsapp";
 
 export function BillingPage() {
   const { user } = useAuth();
@@ -46,6 +48,10 @@ export function BillingPage() {
   // Sales history
   const [sales, setSales] = useState<Sale[]>([]);
   const [isLoadingSales, setIsLoadingSales] = useState(false);
+
+  // WhatsApp orders
+  const [whatsappOrders, setWhatsappOrders] = useState<Sale[]>([]);
+  const [isLoadingWhatsapp, setIsLoadingWhatsapp] = useState(false);
 
   // Invoice view
   const [lastSale, setLastSale] = useState<Sale | null>(null);
@@ -204,6 +210,34 @@ export function BillingPage() {
     }
   };
 
+  const loadWhatsappOrders = async () => {
+    setIsLoadingWhatsapp(true);
+    setError("");
+    try {
+      const orders = await whatsappOrderService.getWhatsAppOrders(50);
+      setWhatsappOrders(orders);
+      setViewMode("whatsapp");
+    } catch (err) {
+      setError(getApiError(err));
+    } finally {
+      setIsLoadingWhatsapp(false);
+    }
+  };
+
+  const updateWhatsappStatus = async (saleId: number, status: string) => {
+    setError("");
+    setSuccess("");
+    try {
+      await whatsappOrderService.updateDeliveryStatus(saleId, status);
+      setWhatsappOrders((prev) =>
+        prev.map((o) => (o.id === saleId ? { ...o, delivery_status: status } : o))
+      );
+      setSuccess(`Order #${saleId} marked as "${status}"`);
+    } catch (err) {
+      setError(getApiError(err));
+    }
+  };
+
   // Keyboard shortcut: F8 for focus search
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -245,6 +279,13 @@ export function BillingPage() {
           onClick={loadSales}
         >
           Sales History
+        </Button>
+        <Button
+          variant={viewMode === "whatsapp" ? "primary" : "secondary"}
+          size="sm"
+          onClick={loadWhatsappOrders}
+        >
+          WhatsApp Orders
         </Button>
       </div>
 
@@ -525,6 +566,87 @@ export function BillingPage() {
               View History
             </Button>
           </div>
+        </Card>
+      )}
+
+      {/* WhatsApp Orders */}
+      {viewMode === "whatsapp" && (
+        <Card padding="none">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-base font-semibold">WhatsApp Orders</h2>
+          </div>
+          {isLoadingWhatsapp ? (
+            <div className="px-4 py-8 text-center text-sm text-slate-600">Loading...</div>
+          ) : whatsappOrders.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-slate-600">No WhatsApp orders yet.</div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {whatsappOrders.map((order) => {
+                const statusColor: Record<string, "danger" | "warn" | "default" | "success"> = {
+                  pending: "danger",
+                  accepted: "warn",
+                  ready: "warn",
+                  out_for_delivery: "default",
+                  delivered: "success",
+                  cancelled: "danger",
+                };
+                const statusActions: Record<string, string[]> = {
+                  pending: ["accepted", "cancelled"],
+                  accepted: ["ready", "cancelled"],
+                  ready: ["out_for_delivery"],
+                  out_for_delivery: ["delivered"],
+                };
+                return (
+                  <div key={order.id} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium">
+                          Order #{order.id}
+                          {order.customer_name && ` · ${order.customer_name}`}
+                        </p>
+                        <p className="text-sm text-slate-500">
+                          {order.sale_date}
+                          {order.customer_phone && ` · ${order.customer_phone}`}
+                          {order.delivery_distance_km && ` · ${Number(order.delivery_distance_km).toFixed(1)} km`}
+                        </p>
+                        {order.delivery_address && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            📍 {order.delivery_address}
+                          </p>
+                        )}
+                        {order.items && (
+                          <div className="mt-1 text-xs text-slate-500">
+                            {order.items.map((item) => (
+                              <span key={item.product_id} className="mr-2">
+                                • {item.product_id} × {Number(item.quantity).toFixed(1)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <Badge variant={statusColor[order.delivery_status] ?? "default"}>
+                          {order.delivery_status.replace(/_/g, " ")}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {(statusActions[order.delivery_status] ?? []).map((action) => (
+                        <button
+                          key={action}
+                          type="button"
+                          className="rounded-md bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
+                          onClick={() => updateWhatsappStatus(order.id, action)}
+                        >
+                          {action === "out_for_delivery" ? "Out for Delivery" : action.charAt(0).toUpperCase() + action.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </Card>
       )}
 

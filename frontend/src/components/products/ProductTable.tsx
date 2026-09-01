@@ -5,9 +5,10 @@ import { formatStock, formatMoney } from "../../utils/formatters";
 interface ProductTableProps {
   products: Product[];
   onAdjustStock: (productId: number, quantity: number) => void;
+  onClearance?: (product: Product) => void;
 }
 
-export function ProductTable({ products, onAdjustStock }: ProductTableProps) {
+export function ProductTable({ products, onAdjustStock, onClearance }: ProductTableProps) {
   if (products.length === 0) {
     return <p className="px-4 py-8 text-center text-sm text-slate-600">No products found.</p>;
   }
@@ -22,6 +23,7 @@ export function ProductTable({ products, onAdjustStock }: ProductTableProps) {
             <th className="px-4 py-3 font-medium">Stock</th>
             <th className="px-4 py-3 font-medium">SKU</th>
             <th className="px-4 py-3 font-medium">Price</th>
+            {onClearance && <th className="px-4 py-3 font-medium">Status</th>}
           </tr>
         </thead>
         <tbody>
@@ -35,7 +37,37 @@ export function ProductTable({ products, onAdjustStock }: ProductTableProps) {
                 {formatStock(product.stock)} {product.unit}
               </td>
               <td className="px-4 py-3">{product.sku || "-"}</td>
-              <td className="px-4 py-3">Rs {formatMoney(product.sellingPrice)}</td>
+              <td className="px-4 py-3">
+                {product.isClearance && product.clearancePrice ? (
+                  <span>
+                    <span className="text-red-600 font-medium">Rs {formatMoney(product.clearancePrice)}</span>
+                    <span className="ml-1 text-xs text-slate-400 line-through">Rs {formatMoney(product.sellingPrice)}</span>
+                  </span>
+                ) : (
+                  <>Rs {formatMoney(product.sellingPrice)}</>
+                )}
+              </td>
+              {onClearance && (
+                <td className="px-4 py-3">
+                  {product.isClearance ? (
+                    <button
+                      onClick={() => onClearance(product)}
+                      className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700 hover:bg-red-200"
+                      type="button"
+                    >
+                      Clearance
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onClearance(product)}
+                      className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500 hover:bg-teal-100 hover:text-teal-700"
+                      type="button"
+                    >
+                      Set Clearance
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

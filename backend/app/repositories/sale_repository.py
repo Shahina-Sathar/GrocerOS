@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,13 +19,30 @@ async def list_sales(
     store_id: int,
     limit: int = 100,
     offset: int = 0,
+    order_source: str | None = None,
 ) -> list[Sale]:
+    query = select(Sale).options(selectinload(Sale.items)).where(Sale.store_id == store_id)
+
+    if order_source:
+        query = query.where(Sale.order_source == order_source)
+
     result = await session.execute(
-        select(Sale)
-        .options(selectinload(Sale.items))
-        .where(Sale.store_id == store_id)
-        .order_by(Sale.sale_date.desc(), Sale.id.desc())
-        .limit(limit)
-        .offset(offset)
+        query.order_by(Sale.sale_date.desc(), Sale.id.desc()).limit(limit).offset(offset)
     )
     return list(result.scalars().all())
+
+
+async def update_sale_delivery_status(
+    session: AsyncSession,
+    store_id: int,
+    sale_id: int,
+    delivery_status: str,
+    updated_by_id: int,
+) -> Sale | None:
+    sale = await get_sale(session, store_id, sale_id)
+    if sale is None:
+        return None
+    sale.delivery_status = delivery_status
+    sale.updated_by_id = updated_by_id
+    await session.flush()
+    return sale

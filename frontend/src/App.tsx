@@ -17,6 +17,9 @@ const ProductsPage = lazy(() => import("./pages/ProductsPage").then(m => ({ defa
 const SuppliersPage = lazy(() => import("./pages/SuppliersPage").then(m => ({ default: m.SuppliersPage })));
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
 const BillingPage = lazy(() => import("./pages/BillingPage").then(m => ({ default: m.BillingPage })));
+const UserManagementPage = lazy(() => import("./pages/UserManagementPage").then(m => ({ default: m.UserManagementPage })));
+const StoreSettingsPage = lazy(() => import("./pages/StoreSettingsPage").then(m => ({ default: m.StoreSettingsPage })));
+const WhatsAppSetupPage = lazy(() => import("./pages/WhatsAppSetupPage").then(m => ({ default: m.WhatsAppSetupPage })));
 
 // ─── Loading fallback ────────────────────────────────────────────────────────
 function PageLoader() {
@@ -102,6 +105,30 @@ function AppContent() {
               element={
                 <AppLayout>
                   <BillingPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <AppLayout>
+                  <UserManagementPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <AppLayout>
+                  <StoreSettingsPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/whatsapp-setup"
+              element={
+                <AppLayout>
+                  <WhatsAppSetupPage />
                 </AppLayout>
               }
             />

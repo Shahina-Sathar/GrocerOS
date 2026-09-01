@@ -22,6 +22,12 @@ export interface Sale {
   payment_method: string | null;
   notes: string | null;
   created_by_id: number | null;
+  delivery_status: string;
+  delivery_fee: number;
+  expected_delivery_minutes: number;
+  order_source: string;
+  delivery_address: string | null;
+  delivery_distance_km: number | null;
   items: SaleItemData[];
 }
 

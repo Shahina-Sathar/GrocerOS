@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "../contexts/AuthContext";
 import { useWorkspace } from "../hooks/useProducts";
 import { useDebounce } from "../hooks/useDebounce";
 import { ProductFormData, Product } from "../types/product";
 import { ProductForm, ProductCard, ProductTable, StockAdjustmentModal } from "../components/products";
+import { ClearanceModal } from "../components/clearance/ClearanceModal";
 import { Card, CardSkeleton, TableSkeleton, Button } from "../components/ui";
 
 const EMPTY_FORM: ProductFormData = {
@@ -19,6 +21,7 @@ const EMPTY_FORM: ProductFormData = {
 };
 
 export function ProductsPage() {
+  const { user } = useAuth();
   const { products, categories, units, isLoading, loadWorkspace, createProduct, adjustStock } =
     useWorkspace();
   const [query, setQuery] = useState("");
@@ -33,6 +36,12 @@ export function ProductsPage() {
   // Stock adjustment modal
   const [adjustModalOpen, setAdjustModalOpen] = useState(false);
   const [adjustProduct, setAdjustProduct] = useState<Product | null>(null);
+
+  // Clearance modal
+  const [clearanceModalOpen, setClearanceModalOpen] = useState(false);
+  const [clearanceProduct, setClearanceProduct] = useState<Product | null>(null);
+
+  const canManage = user?.role && user.role !== "cashier";
 
   useEffect(() => {
     loadWorkspace({
@@ -174,7 +183,14 @@ export function ProductsPage() {
             <TableSkeleton rows={5} />
           ) : (
             <>
-              <ProductTable products={filteredProducts} onAdjustStock={handleAdjustClick} />
+              <ProductTable
+                products={filteredProducts}
+                onAdjustStock={handleAdjustClick}
+                onClearance={canManage ? (product) => {
+                  setClearanceProduct(product);
+                  setClearanceModalOpen(true);
+                } : undefined}
+              />
               <div className="divide-y divide-slate-100 md:hidden">
                 {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} onAdjustStock={handleAdjustClick} />
@@ -195,6 +211,24 @@ export function ProductsPage() {
           productName={adjustProduct.name}
           currentStock={adjustProduct.stock}
           onSubmit={handleAdjustSubmit}
+        />
+      )}
+
+      {clearanceProduct && (
+        <ClearanceModal
+          isOpen={clearanceModalOpen}
+          onClose={() => setClearanceModalOpen(false)}
+          productId={clearanceProduct.id}
+          productName={clearanceProduct.name}
+          sellingPrice={clearanceProduct.sellingPrice}
+          currentClearance={{
+            isClearance: clearanceProduct.isClearance ?? false,
+            clearancePrice: clearanceProduct.clearancePrice ?? null,
+            clearanceDiscountPercent: clearanceProduct.clearanceDiscountPercent ?? null,
+            clearanceImageUrl: clearanceProduct.clearanceImageUrl ?? null,
+            clearanceDescription: clearanceProduct.clearanceDescription ?? null,
+          }}
+          onSaved={() => loadWorkspace()}
         />
       )}
     </>

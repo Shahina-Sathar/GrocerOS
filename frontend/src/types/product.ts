@@ -14,6 +14,12 @@ export interface ApiProduct {
   low_stock_threshold: string;
   is_active: boolean;
   inventory: { current_stock: string } | null;
+  is_clearance?: boolean;
+  clearance_price?: string | null;
+  clearance_discount_percent?: string | null;
+  clearance_image_url?: string | null;
+  clearance_description?: string | null;
+  synced_to_whatsapp?: boolean;
 }
 
 export interface Product {
@@ -28,6 +34,13 @@ export interface Product {
   lowStockThreshold: number;
   purchasePrice: number;
   sellingPrice: number;
+  // Clearance
+  isClearance?: boolean;
+  clearancePrice?: number | null;
+  clearanceDiscountPercent?: number | null;
+  clearanceImageUrl?: string | null;
+  clearanceDescription?: string | null;
+  syncedToWhatsapp?: boolean;
 }
 
 export interface ProductFormData {

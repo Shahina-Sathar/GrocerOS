@@ -4,8 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import get_current_user
 from app.db.session import get_session
 from app.models.user import User, UserRole
-from app.repositories.sale_repository import get_sale, list_sales
+from app.repositories.sale_repository import get_sale, list_sales, update_sale_delivery_status
 from app.schemas.sale import SaleCreate, SaleRead, SaleReturnCreate
+from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
 from app.services.sale_service import create_sale, return_sale_items
 
 router = APIRouter()
@@ -42,6 +43,34 @@ async def read_sale(
     sale = await get_sale(session, current_user.store_id, sale_id)
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+    return sale
+
+
+@router.get("/whatsapp-orders", response_model=list[SaleRead])
+async def list_whatsapp_orders(
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """List WhatsApp orders for the current store."""
+    return await list_sales(session, current_user.store_id, limit=limit, order_source="whatsapp")
+
+
+@router.patch("/{sale_id}/delivery-status", response_model=SaleRead)
+async def update_delivery_status(
+    sale_id: int,
+    data: DeliveryStatusUpdate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Update delivery status of a sale (all roles can update)."""
+    sale = await update_sale_delivery_status(
+        session, current_user.store_id, sale_id, data.delivery_status, current_user.id,
+    )
+    if sale is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+    await session.commit()
+    await session.refresh(sale)
     return sale
 
 

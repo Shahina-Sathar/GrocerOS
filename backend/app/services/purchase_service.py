@@ -57,6 +57,8 @@ async def create_purchase(
             quantity=item_in.quantity,
             unit_cost=item_in.unit_cost,
             line_total=line_total,
+            expiry_date=item_in.expiry_date,
+            batch_number=_clean_optional(item_in.batch_number) if item_in.batch_number else None,
         )
         session.add(item)
         purchase_items.append(item)

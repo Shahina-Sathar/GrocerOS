@@ -1,3 +1,7 @@
+from decimal import Decimal
+
+from pydantic import Field
+
 from app.schemas.common import BaseSchema
 
 
@@ -7,3 +11,19 @@ class StoreRead(BaseSchema):
     phone: str | None = None
     address: str | None = None
     is_active: bool
+    latitude: Decimal | None = None
+    longitude: Decimal | None = None
+    open_hour: int
+    close_hour: int
+    notification_phone: str | None = None
+
+
+class StoreUpdate(BaseSchema):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    phone: str | None = Field(None, max_length=30)
+    address: str | None = Field(None, max_length=255)
+    latitude: Decimal | None = Field(None, ge=-90, le=90)
+    longitude: Decimal | None = Field(None, ge=-180, le=180)
+    open_hour: int | None = Field(None, ge=0, le=23)
+    close_hour: int | None = Field(None, ge=0, le=23)
+    notification_phone: str | None = Field(None, max_length=30)
