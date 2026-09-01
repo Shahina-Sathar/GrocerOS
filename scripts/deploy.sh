@@ -49,15 +49,24 @@ if grep -q "REPLACE_WITH_SUPABASE_CONNECTION_STRING" .env.production; then
 fi
 
 # ── 3. Build images ──────────────────────────────────────────────────────────
-echo "[3/5] Building Docker images..."
+echo "[3/6] Building Docker images..."
 docker compose -f docker-compose.prod.yml --env-file .env.production build --pull
 
-# ── 4. Start services ────────────────────────────────────────────────────────
-echo "[4/5] Starting services..."
+# ── 4. Run database migrations ───────────────────────────────────────────────
+echo "[4/6] Running database migrations (alembic upgrade head)..."
+if docker compose -f docker-compose.prod.yml --env-file .env.production run --rm --no-deps backend alembic upgrade head; then
+    echo "   ✅ Migrations applied."
+else
+    echo "   ❌ Migrations failed. Fix the schema issue before starting services."
+    exit 1
+fi
+
+# ── 5. Start services ────────────────────────────────────────────────────────
+echo "[5/6] Starting services..."
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 
-# ── 5. Verify health ─────────────────────────────────────────────────────────
-echo "[5/5] Verifying deployment..."
+# ── 6. Verify health ─────────────────────────────────────────────────────────
+echo "[6/6] Verifying deployment..."
 sleep 5
 
 HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/health || echo "000")
