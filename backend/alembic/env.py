@@ -40,6 +40,9 @@ async def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # statement_cache_size=0 is required for Supabase's transaction pooler
+        # (Supavisor/PgBouncer) — same setting used by the app engine in session.py.
+        connect_args={"statement_cache_size": 0},
     )
 
     async with connectable.connect() as connection:
