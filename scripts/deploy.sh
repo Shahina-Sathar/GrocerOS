@@ -56,8 +56,8 @@ if [ "${BUILD_IMAGES:-0}" = "1" ]; then
     echo "[3/6] Building Docker images on the VM (slow on e2-micro)..."
     docker compose -f docker-compose.prod.yml --env-file .env.production build --pull
 else
-    echo "[3/6] Pulling pre-built images from GHCR..."
-    docker compose -f docker-compose.prod.yml --env-file .env.production pull
+    echo "[3/6] Using pre-built images (loaded via docker save/load or pulled from GHCR)..."
+    docker compose -f docker-compose.prod.yml --env-file .env.production pull --ignore-pull-failures 2>/dev/null || true
 fi
 
 # ── 4. Run database migrations ───────────────────────────────────────────────
