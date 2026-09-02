@@ -2,13 +2,12 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
 
 from app.core.config import settings
 from app.db.base import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -36,9 +35,11 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    # Build the engine directly from settings instead of routing through
+    # configparser interpolation (set_main_option). URLs containing '%' (e.g.
+    # URL-encoded '@' in a password) break ConfigParser interpolation.
+    connectable = create_async_engine(
+        settings.database_url,
         poolclass=pool.NullPool,
         # statement_cache_size=0 is required for Supabase's transaction pooler
         # (Supavisor/PgBouncer) — same setting used by the app engine in session.py.
