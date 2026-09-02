@@ -8,6 +8,7 @@
 services:
   # ─── FastAPI Backend ───────────────────────────────────────────────────────
   backend:
+    image: ghcr.io/shahina-sathar/groceros/groceros-backend:latest
     build:
       context: ./backend
       dockerfile: Dockerfile.prod
@@ -27,6 +28,7 @@ services:
 
   # ─── Nginx Frontend ────────────────────────────────────────────────────────
   frontend:
+    image: ghcr.io/shahina-sathar/groceros/groceros-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
