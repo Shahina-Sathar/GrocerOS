@@ -110,15 +110,15 @@ async def _route_text(
 ) -> None:
     """Route a plain text message based on current conversation state."""
     if body in ("hi", "hello", "hey", "menu", "start"):
-        await _show_welcome(phone, api, store)
+        await _show_welcome(phone, api, store, whatsapp_config.catalog_id)
         conv.state = "welcome"
     elif conv.state == "address_text":
         await _handle_address_text(session, conv, phone, body, api, store, whatsapp_config)
     elif conv.state in ("welcome", "browse_categories", "browse_products", "cart"):
-        await _show_welcome(phone, api, store)
+        await _show_welcome(phone, api, store, whatsapp_config.catalog_id)
         conv.state = "welcome"
     else:
-        await _show_welcome(phone, api, store)
+        await _show_welcome(phone, api, store, whatsapp_config.catalog_id)
         conv.state = "welcome"
 
 
@@ -217,7 +217,7 @@ async def _route_interactive(
         conv.state = "cart"
         return
     if reply_id == "back_welcome":
-        await _show_welcome(phone, api, store)
+        await _show_welcome(phone, api, store, whatsapp_config.catalog_id)
         conv.state = "welcome"
         return
     if reply_id == "back_categories":
@@ -226,14 +226,26 @@ async def _route_interactive(
         return
 
     # Default
-    await _show_welcome(phone, api, store)
+    await _show_welcome(phone, api, store, whatsapp_config.catalog_id)
     conv.state = "welcome"
 
 
 # ── Welcome ───────────────────────────────────────────────────────────────────
 
-async def _show_welcome(phone: str, api: WhatsAppAPIService, store: Store) -> None:
+async def _show_welcome(
+    phone: str,
+    api: WhatsAppAPIService,
+    store: Store,
+    catalog_id: str | None = None,
+) -> None:
     store_name = store.name or "Our Store"
+    # Native Meta catalog (native cart): send a "View catalog" message when a
+    # catalog is configured, so customers browse the real WhatsApp catalog.
+    if catalog_id:
+        await api.send_catalog_message(
+            to=phone,
+            body_text=f"🏪 *Welcome to {store_name}!*\nTap *View catalog* to browse our products.",
+        )
     await api.send_interactive_buttons(
         to=phone,
         body_text=f"🏪 *Welcome to {store_name}!*\n\nWhat would you like to do?",

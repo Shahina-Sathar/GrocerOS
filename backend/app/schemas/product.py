@@ -33,6 +33,7 @@ class ProductUpdate(BaseSchema):
     selling_price: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     low_stock_threshold: Decimal | None = Field(default=None, ge=0, decimal_places=3)
     is_active: bool | None = None
+    image_url: str | None = None
 
 
 class InventoryRead(BaseSchema):
@@ -49,6 +50,7 @@ class ProductRead(ProductBase):
     clearance_discount_percent: Decimal | None = None
     clearance_image_url: str | None = None
     clearance_description: str | None = None
+    image_url: str | None = None
     synced_to_whatsapp: bool = False
 
 class StockAdjustment(BaseSchema):

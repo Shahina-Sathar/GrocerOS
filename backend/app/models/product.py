@@ -44,6 +44,7 @@ class Product(TimestampMixin, Base):
     clearance_discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     clearance_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     clearance_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     synced_to_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     whatsapp_retailer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 

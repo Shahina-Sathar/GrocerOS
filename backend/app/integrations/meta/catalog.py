@@ -49,8 +49,9 @@ def map_product_to_meta(
         "price": price_in_paise(product.selling_price),
         "currency": "INR",
         "link": f"{base_url}/products/{product.id}",
-        "image_url": product.clearance_image_url
-        or "https://via.placeholder.com/500?text=Greenland+Supermarket",
+        "image_url": product.image_url
+        or product.clearance_image_url
+        or "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Glass_of_Milk_%2833657535532%29.jpg/330px-Glass_of_Milk_%2833657535532%29.jpg",
         "brand": store.name[:120],
         "category": category[:80],
         "quantity_to_sell_on_facebook": int(float(stock)),
