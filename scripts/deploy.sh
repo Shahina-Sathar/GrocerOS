@@ -49,15 +49,15 @@ if grep -q "REPLACE_WITH_SUPABASE_CONNECTION_STRING" .env.production; then
 fi
 
 # ── 3. Prepare images ────────────────────────────────────────────────────────
-# Images are built locally and transferred to the VM (docker save/load) so the
-# e2-micro never has to compile. Use BUILD_IMAGES=1 to rebuild on the VM.
+# Images are built and pushed to GHCR by GitHub Actions (build-images.yml), so
+# the e2-micro never has to compile. BUILD_IMAGES=1 forces an on-VM build
+# (slow; only for emergencies when GHCR is unavailable).
 if [ "${BUILD_IMAGES:-0}" = "1" ]; then
     echo "[3/6] Building Docker images on the VM (slow on e2-micro)..."
     docker compose -f docker-compose.prod.yml --env-file .env.production build --pull
 else
-    echo "[3/6] Using pre-built images (transfer via docker save/load)."
-    # Ensure the image names resolve to locally-loaded images.
-    docker compose -f docker-compose.prod.yml --env-file .env.production pull --ignore-pull-failures 2>/dev/null || true
+    echo "[3/6] Pulling pre-built images from GHCR..."
+    docker compose -f docker-compose.prod.yml --env-file .env.production pull
 fi
 
 # ── 4. Run database migrations ───────────────────────────────────────────────
