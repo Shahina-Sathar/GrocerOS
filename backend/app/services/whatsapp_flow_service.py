@@ -245,6 +245,7 @@ async def _show_welcome(
         await api.send_catalog_message(
             to=phone,
             body_text=f"🏪 *Welcome to {store_name}!*\nTap *View catalog* to browse our products.",
+            catalog_id=catalog_id,
         )
     await api.send_interactive_buttons(
         to=phone,

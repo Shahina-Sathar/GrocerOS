@@ -102,15 +102,19 @@ class WhatsAppAPIService:
         self,
         to: str,
         body_text: str,
+        catalog_id: str | None = None,
         thumbnail_product_retailer_id: str | None = None,
     ) -> dict[str, Any]:
         """Send a catalog message: a 'View catalog' button that opens the
         full Meta catalog within WhatsApp (native cart).
 
         `thumbnail_product_retailer_id` is required by Meta — it renders the
-        catalog thumbnail. Callers should pass the store's first synced
-        product retailer id.
+        catalog thumbnail. If not provided, the first product from `catalog_id`
+        is fetched and used as the thumbnail.
         """
+        if not thumbnail_product_retailer_id and catalog_id:
+            thumbnail_product_retailer_id = await self._first_retailer_id(catalog_id)
+
         interactive: dict[str, Any] = {
             "type": "catalog_message",
             "body": {"text": body_text},
@@ -129,6 +133,20 @@ class WhatsAppAPIService:
             "interactive": interactive,
         }
         return await self._send(payload)
+
+    async def _first_retailer_id(self, catalog_id: str) -> str | None:
+        """Return the retailer_id of the first product in a catalog."""
+        url = f"{GRAPH_API_BASE}/{catalog_id}/products"
+        params = {"access_token": self.access_token, "fields": "retailer_id", "limit": 1}
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(url, params=params)
+            if not resp.is_success:
+                logger.error("Failed to fetch catalog products for thumbnail: %s", resp.text)
+                return None
+            data = resp.json().get("data", [])
+            if data:
+                return data[0].get("retailer_id")
+            return None
 
     async def send_product_list(
         self,
