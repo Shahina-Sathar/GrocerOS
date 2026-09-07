@@ -240,21 +240,19 @@ async def _show_welcome(
 ) -> None:
     store_name = store.name or "Our Store"
     # Native Meta catalog (native cart): send a "View catalog" message when a
-    # catalog is configured, so customers browse the real WhatsApp catalog.
+    # catalog is configured, so customers browse the real WhatsApp catalog,
+    # add multiple products, and adjust quantities in the native cart.
     if catalog_id:
         await api.send_catalog_message(
             to=phone,
-            body_text=f"🏪 *Welcome to {store_name}!*\nTap *View catalog* to browse our products.",
+            body_text=f"🏪 *Welcome to {store_name}!*\nTap *View catalog* to browse our products and build your order.",
             catalog_id=catalog_id,
         )
-    await api.send_interactive_buttons(
-        to=phone,
-        body_text=f"🏪 *Welcome to {store_name}!*\n\nWhat would you like to do?",
-        buttons=[
-            {"id": "browse", "title": "📋 Browse Catalog"},
-            {"id": "view_cart", "title": "🛒 My Cart"},
-        ],
-    )
+    else:
+        await api.send_text(
+            phone,
+            f"🏪 *Welcome to {store_name}!*\nOur catalog is currently unavailable. Please check back soon.",
+        )
 
 
 # ── Categories / Products ────────────────────────────────────────────────────
