@@ -38,66 +38,6 @@ class WhatsAppAPIService:
         }
         return await self._send(payload)
 
-    async def send_interactive_buttons(
-        self,
-        to: str,
-        body_text: str,
-        buttons: list[dict[str, str]],
-        header_text: str | None = None,
-        footer_text: str | None = None,
-    ) -> dict[str, Any]:
-        """Send a message with interactive buttons."""
-        interactive: dict[str, Any] = {
-            "type": "button",
-            "body": {"text": body_text},
-        }
-        if header_text:
-            interactive["header"] = {"type": "text", "text": header_text}
-        if footer_text:
-            interactive["footer"] = {"text": footer_text}
-        interactive["action"] = {
-            "buttons": [
-                {"type": "reply", "reply": {"id": b["id"], "title": b["title"][:20]}}
-                for b in buttons
-            ]
-        }
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "interactive",
-            "interactive": interactive,
-        }
-        return await self._send(payload)
-
-    async def send_interactive_list(
-        self,
-        to: str,
-        body_text: str,
-        button_text: str,
-        sections: list[dict[str, Any]],
-        header_text: str | None = None,
-    ) -> dict[str, Any]:
-        """Send an interactive list message (good for menus)."""
-        interactive: dict[str, Any] = {
-            "type": "list",
-            "body": {"text": body_text},
-            "action": {
-                "button": button_text[:20],
-                "sections": sections,
-            },
-        }
-        if header_text:
-            interactive["header"] = {"type": "text", "text": header_text}
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "interactive",
-            "interactive": interactive,
-        }
-        return await self._send(payload)
-
     async def send_catalog_message(
         self,
         to: str,
@@ -181,21 +121,6 @@ class WhatsAppAPIService:
             "type": "interactive",
             "interactive": interactive,
         }
-        return await self._send(payload)
-
-    async def send_template(
-        self, to: str, template_name: str, components: list[dict[str, Any]] | None = None
-    ) -> dict[str, Any]:
-        """Send a pre-approved message template."""
-        payload: dict[str, Any] = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "template",
-            "template": {"name": template_name, "language": {"code": "en"}},
-        }
-        if components:
-            payload["template"]["components"] = components
         return await self._send(payload)
 
     # ── Internal ──────────────────────────────────────────────────────────────
