@@ -38,6 +38,34 @@ class WhatsAppAPIService:
         }
         return await self._send(payload)
 
+    async def send_interactive_list(
+        self,
+        to: str,
+        body_text: str,
+        button_text: str,
+        sections: list[dict[str, Any]],
+        header_text: str | None = None,
+    ) -> dict[str, Any]:
+        """Send an interactive list message (category/menu picker)."""
+        interactive: dict[str, Any] = {
+            "type": "list",
+            "body": {"text": body_text},
+            "action": {
+                "button": button_text[:20],
+                "sections": sections,
+            },
+        }
+        if header_text:
+            interactive["header"] = {"type": "text", "text": header_text}
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to,
+            "type": "interactive",
+            "interactive": interactive,
+        }
+        return await self._send(payload)
+
     async def send_catalog_message(
         self,
         to: str,

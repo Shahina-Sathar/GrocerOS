@@ -2,24 +2,31 @@
 
 Native cart orders are handled separately by
 ``app.integrations.meta.whatsapp.process_meta_order`` (which reads the
-``type: "order"`` webhook). This module only responds to ordinary inbound
-messages (greetings, text) by sending the native Meta catalog message, which
-lets the customer browse products, add multiple items, and adjust quantities
-in WhatsApp's native cart.
+``type: "order"`` webhook).
 
-The previous text-menu / single-product-selection flow was removed in favour
-of the native catalog (multi-product selection + quantity adjustment).
+This module gives customers category-based browsing: on greeting it sends a
+category menu (interactive list), and on selecting a category it sends a
+``product_list`` message (native catalog sections) with that category's
+products. Items are added to the native cart and quantities are adjusted there.
+
+The native catalog's "View catalog" entry is a flat list and cannot show
+category groupings for a Cloud API-managed catalog, so category navigation is
+provided via sectioned ``product_list`` messages instead.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.encryption import decrypt_value
+from app.models.category import Category
+from app.models.product import Product
 from app.models.store import Store
 from app.models.whatsapp import WhatsAppCustomer
 from app.repositories.store_whatsapp_config_repository import get_config_by_store_id as get_whatsapp_config
@@ -27,6 +34,9 @@ from app.services.whatsapp_api_service import WhatsAppAPIService
 from app.services.whatsapp_store_hours import is_store_open
 
 logger = logging.getLogger(__name__)
+
+# Meta limit: 30 products / 10 sections per product_list message.
+MAX_SECTION_PRODUCTS = 30
 
 
 async def process_message(
@@ -38,7 +48,7 @@ async def process_message(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> None:
-    """Respond to an inbound (non-order) WhatsApp message with the catalog."""
+    """Route an inbound (non-order) WhatsApp message to category browsing."""
     result = await session.execute(select(Store).where(Store.id == store_id))
     store = result.scalar_one_or_none()
     if store is None:
@@ -55,7 +65,6 @@ async def process_message(
         logger.info("WhatsApp platform globally disabled")
         return
 
-    # Decrypt access token and create per-store API service
     access_token = decrypt_value(whatsapp_config.access_token)
     api = WhatsAppAPIService(
         access_token=access_token,
@@ -75,33 +84,133 @@ async def process_message(
         )
         return
 
-    await _show_welcome(from_phone, api, store, whatsapp_config.catalog_id)
-    await session.commit()
+    body = (message_body or "").strip()
+
+    # Category selection from the interactive list (ids are `cat_<id>` or "catalog").
+    if message_type == "interactive" and body.startswith("cat_"):
+        await _show_category_products(session, store, from_phone, body.removeprefix("cat_"), api, whatsapp_config.catalog_id)
+    elif message_type == "interactive" and body == "catalog":
+        await _show_full_catalog(from_phone, api, store, whatsapp_config.catalog_id)
+    else:
+        await _show_categories(session, store, from_phone, api)
 
 
-# ── Welcome ───────────────────────────────────────────────────────────────────
+# ── Category menu ─────────────────────────────────────────────────────────────
 
-async def _show_welcome(
+async def _show_categories(
+    session: AsyncSession,
+    store: Store,
+    phone: str,
+    api: WhatsAppAPIService,
+) -> None:
+    """Send an interactive list of categories, plus a 'Full catalog' option."""
+    categories = (
+        (
+            await session.execute(
+                select(Category)
+                .where(Category.store_id == store.id)
+                .order_by(Category.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    if not categories:
+        await api.send_text(phone, "📭 No products available right now.")
+        return
+
+    # Meta list limit: 10 rows total. Prepend "Full Catalog" and cap categories.
+    rows = [{"id": "catalog", "title": "🏪 Full Catalog", "description": "Browse everything"}]
+    for c in categories[:9]:
+        rows.append({"id": f"cat_{c.id}", "title": c.name[:24], "description": "Tap to browse"})
+
+    await api.send_interactive_list(
+        to=phone,
+        body_text=f"🏪 *Welcome to {store.name or 'our store'}!*\nPick a category:",
+        button_text="Categories",
+        sections=[{"title": "Categories", "rows": rows}],
+    )
+
+
+async def _show_category_products(
+    session: AsyncSession,
+    store: Store,
+    phone: str,
+    category_id: str,
+    api: WhatsAppAPIService,
+    catalog_id: str | None,
+) -> None:
+    """Send a product_list (native catalog sections) for one category."""
+    try:
+        cat_id = int(category_id)
+    except ValueError:
+        await _show_categories(session, store, phone, api)
+        return
+
+    products = (
+        (
+            await session.execute(
+                select(Product)
+                .options(selectinload(Product.category))
+                .where(
+                    Product.store_id == store.id,
+                    Product.category_id == cat_id,
+                    Product.is_active.is_(True),
+                    Product.whatsapp_retailer_id.isnot(None),
+                )
+                .order_by(Product.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    if not products:
+        await api.send_text(phone, "📭 No products in this category.")
+        await _show_categories(session, store, phone, api)
+        return
+
+    if not catalog_id:
+        await api.send_text(phone, "📭 Catalog is currently unavailable.")
+        return
+
+    cat_name = products[0].category.name if products[0].category else "Products"
+    sections = [
+        {
+            "title": cat_name[:24],
+            "product_items": [
+                {"product_retailer_id": p.whatsapp_retailer_id}
+                for p in products[:MAX_SECTION_PRODUCTS]
+            ],
+        }
+    ]
+
+    await api.send_product_list(
+        to=phone,
+        body_text=f"Browse *{cat_name}* and add items to your cart:",
+        header_text=cat_name[:60],
+        catalog_id=catalog_id,
+        sections=sections,
+        footer_text="Add items to your cart and send your order when ready.",
+    )
+
+
+async def _show_full_catalog(
     phone: str,
     api: WhatsAppAPIService,
     store: Store,
-    catalog_id: str | None = None,
+    catalog_id: str | None,
 ) -> None:
-    store_name = store.name or "Our Store"
-    # Native Meta catalog (native cart): send a "View catalog" message when a
-    # catalog is configured, so customers browse the real WhatsApp catalog,
-    # add multiple products, and adjust quantities in the native cart.
+    """Send the flat 'View catalog' message (all products, native cart)."""
     if catalog_id:
         await api.send_catalog_message(
             to=phone,
-            body_text=f"🏪 *Welcome to {store_name}!*\nTap *View catalog* to browse our products and build your order.",
+            body_text=f"🏪 *{store.name or 'our store'}*\nTap *View catalog* to browse all products.",
             catalog_id=catalog_id,
         )
     else:
-        await api.send_text(
-            phone,
-            f"🏪 *Welcome to {store_name}!*\nOur catalog is currently unavailable. Please check back soon.",
-        )
+        await api.send_text(phone, "📭 Catalog is currently unavailable.")
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

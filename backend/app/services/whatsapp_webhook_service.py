@@ -43,11 +43,20 @@ async def handle_webhook_payload(
                     logger.info("Unknown message type: %s from %s", msg_type, from_phone)
                     continue
 
-                text_body = (msg.get("text") or {}).get("body", "")
+                # Extract the body text, or for interactive replies the reply id.
+                body = (msg.get("text") or {}).get("body", "")
+                if msg_type == "interactive":
+                    interactive = msg.get("interactive", {})
+                    body = (
+                        (interactive.get("button_reply") or {}).get("id")
+                        or (interactive.get("list_reply") or {}).get("id")
+                        or ""
+                    )
+
                 await process_message(
                     session=session,
                     store_id=store_id,
                     from_phone=from_phone,
                     message_type=msg_type,
-                    message_body=text_body or "",
+                    message_body=body or "",
                 )
