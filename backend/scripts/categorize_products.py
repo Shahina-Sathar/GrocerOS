@@ -28,7 +28,7 @@ CATEGORIES: dict[str, list[str]] = {
     "Dairy Products": [
         "milk", "richmilk", "curd", "sambaram", "moru", "kattimoru", "ghee", "palada",
     ],
-    "Eggs, Meat & Fish": ["egg", "kadamutta", "kayama"],
+    "Eggs, Meat & Fish": ["egg", "kadamutta"],
     "Fruits": ["banana", "apple", "guava", "citrus", "robest", "mango", "pineapple"],
     "Vegetables": [
         "onion", "tomato", "capsicum", "greenchilly", "chilly", "venda", "muringa",
@@ -36,6 +36,7 @@ CATEGORIES: dict[str, list[str]] = {
     ],
     "Grains & Cereals": [
         "rice", "jocker", "maida", "atta", "rava", "avil", "pinnak", "thina", "muthari", "layermash",
+        "kayama", "saboonari",
     ],
     "Pulses (Dals)": ["parippu", "cherupayar", "vanpayar", "muthira", "soya", "uzhunnu", "kadala"],
     "Spices & Condiments": [
