@@ -21,8 +21,9 @@ async def handle_webhook_payload(
     """Parse a Meta WhatsApp webhook payload and dispatch.
 
     - ``type: "order"`` messages (native cart orders) go to ``process_meta_order``.
-    - All other inbound messages (text, interactive, location, …) are answered
-      with the native catalog message via ``process_message``.
+    - All other inbound messages (text, location, …) are answered with the
+      native catalog message via ``process_message`` (no conversational
+      category browsing).
     """
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
@@ -39,19 +40,15 @@ async def handle_webhook_payload(
                         logger.exception("Failed to process Meta order for store %s", store_id)
                     continue
 
+                # Only text (and a few other) messages trigger a reply. The bot
+                # sends the same native catalog message regardless of content.
                 if msg_type not in ("text", "interactive", "location", "button"):
                     logger.info("Unknown message type: %s from %s", msg_type, from_phone)
                     continue
 
-                # Extract the body text, or for interactive replies the reply id.
+                # Extract the body text (unused by the responder, but kept for
+                # future text search in the companion shopping app).
                 body = (msg.get("text") or {}).get("body", "")
-                if msg_type == "interactive":
-                    interactive = msg.get("interactive", {})
-                    body = (
-                        (interactive.get("button_reply") or {}).get("id")
-                        or (interactive.get("list_reply") or {}).get("id")
-                        or ""
-                    )
 
                 await process_message(
                     session=session,

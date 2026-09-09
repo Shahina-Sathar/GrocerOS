@@ -38,34 +38,6 @@ class WhatsAppAPIService:
         }
         return await self._send(payload)
 
-    async def send_interactive_list(
-        self,
-        to: str,
-        body_text: str,
-        button_text: str,
-        sections: list[dict[str, Any]],
-        header_text: str | None = None,
-    ) -> dict[str, Any]:
-        """Send an interactive list message (category/menu picker)."""
-        interactive: dict[str, Any] = {
-            "type": "list",
-            "body": {"text": body_text},
-            "action": {
-                "button": button_text[:20],
-                "sections": sections,
-            },
-        }
-        if header_text:
-            interactive["header"] = {"type": "text", "text": header_text}
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "interactive",
-            "interactive": interactive,
-        }
-        return await self._send(payload)
-
     async def send_catalog_message(
         self,
         to: str,
@@ -115,41 +87,6 @@ class WhatsAppAPIService:
             if data:
                 return data[0].get("retailer_id")
             return None
-
-    async def send_product_list(
-        self,
-        to: str,
-        body_text: str,
-        header_text: str,
-        catalog_id: str,
-        sections: list[dict[str, Any]],
-        footer_text: str | None = None,
-    ) -> dict[str, Any]:
-        """Send a multi-product message: up to 30 catalog products grouped in
-        sections. Customers can tap products and add them to the native cart.
-
-        `sections` is a list of:
-        {"title": "Section", "product_items": [{"product_retailer_id": "SKU-1"}, ...]}
-        """
-        interactive: dict[str, Any] = {
-            "type": "product_list",
-            "header": {"type": "text", "text": header_text},
-            "body": {"text": body_text},
-            "action": {
-                "catalog_id": catalog_id,
-                "sections": sections,
-            },
-        }
-        if footer_text:
-            interactive["footer"] = {"text": footer_text}
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "interactive",
-            "interactive": interactive,
-        }
-        return await self._send(payload)
 
     # ── Internal ──────────────────────────────────────────────────────────────
 
