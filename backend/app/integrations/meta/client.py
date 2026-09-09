@@ -127,6 +127,56 @@ class MetaCatalogClient:
         }
         return await self._post(url, body)
 
+    # ── Product sets (native-catalog collections) ──────────────────────────────
+
+    async def list_product_sets(self) -> list[dict[str, Any]]:
+        """List product sets in the catalog.
+
+        Returns a list of nodes like ``{"id": "...", "name": "..."}``.
+        Product sets power the category groupings shown in the native WhatsApp
+        storefront ("View catalog" → collections).
+        """
+        url = f"{self.base_url}/{self.catalog_id}/product_sets"
+        params = {
+            "access_token": self.access_token,
+            "fields": "id,name,product_count",
+        }
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(url, params=params)
+            if not resp.is_success:
+                raise MetaCatalogError(f"GET product_sets failed: {resp.status_code} {resp.text}")
+            return resp.json().get("data", [])
+
+    async def create_product_set(self, name: str, filters: dict[str, Any]) -> dict[str, Any]:
+        """Create a product set with a filter rule.
+
+        ``filters`` is a rule dict, e.g. ``{"category": {"eq": "Dairy Products"}}``
+        to auto-group products whose ``category`` field matches. Meta keys on the
+        filter (not the name), so re-creating an identical filter returns the
+        existing set id instead of a duplicate.
+        """
+        url = f"{self.base_url}/{self.catalog_id}/product_sets"
+        body = {
+            "access_token": self.access_token,
+            "name": name,
+            "filter": json.dumps(filters),
+        }
+        return await self._post(url, body)
+
+    async def delete_product_set(self, product_set_id: str) -> dict[str, Any]:
+        """Delete a product set by its id (used to prune stale categories)."""
+        url = f"{self.base_url}/{product_set_id}"
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.request(
+                "DELETE", url, data={"access_token": self.access_token}
+            )
+            if not resp.is_success:
+                raise MetaCatalogError(f"DELETE product_set failed: {resp.status_code} {resp.text}")
+            try:
+                return resp.json()
+            except Exception:
+                return {"success": True}
+
     # ── Catalog metadata ───────────────────────────────────────────────────────
 
     async def get_catalog(self) -> dict[str, Any]:

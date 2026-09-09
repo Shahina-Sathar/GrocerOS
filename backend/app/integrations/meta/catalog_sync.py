@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.core.encryption import decrypt_value
 from app.integrations.meta.catalog import map_inventory_update, map_product_to_meta
 from app.integrations.meta.client import MetaCatalogClient, MetaCatalogError
+from app.models.category import Category
 from app.models.inventory import Inventory
 from app.models.product import Product
 from app.models.store import Store
@@ -151,3 +152,83 @@ async def sync_inventory(session: AsyncSession, store_id: int, product_ids: list
     except MetaCatalogError as e:
         logger.error("Meta inventory sync failed for store %s: %s", store_id, e)
         return {"success": False, "total": len(products), "synced": 0, "errors": [str(e)]}
+
+
+# The default product set Meta creates for every catalog. Never created or
+# deleted by us — it is the "All Products" collection.
+DEFAULT_PRODUCT_SET_NAME = "All Products"
+
+
+async def sync_product_sets(
+    session: AsyncSession,
+    store_id: int,
+    remove_stale: bool = False,
+) -> dict[str, Any]:
+    """Sync GrocerOS categories to Meta product sets (native-catalog collections).
+
+    Creates one product set per GrocerOS category using a ``category`` filter,
+    so products auto-group into collections inside the native WhatsApp
+    storefront. Meta keys product sets by their filter, so re-running is
+    idempotent (existing sets are matched by name and skipped).
+
+    ``remove_stale`` deletes product sets that no longer correspond to a
+    GrocerOS category. It is off by default (deletion is destructive) and the
+    default "All Products" set is always preserved.
+    """
+    client = await _get_client(session, store_id)
+    if client is None:
+        return {"success": False, "error": "Store not configured for Meta catalog sync"}
+
+    categories_result = await session.execute(
+        select(Category).where(Category.store_id == store_id).order_by(Category.name)
+    )
+    categories = list(categories_result.scalars().all())
+    category_names = {c.name for c in categories}
+
+    try:
+        existing = await client.list_product_sets()
+    except MetaCatalogError as e:
+        logger.error("Failed to list product sets for store %s: %s", store_id, e)
+        return {"success": False, "error": str(e)}
+
+    existing_by_name = {ps.get("name"): ps for ps in existing}
+
+    created: list[str] = []
+    errors: list[str] = []
+    for cat in categories:
+        if cat.name in existing_by_name:
+            continue
+        try:
+            result = await client.create_product_set(
+                name=cat.name,
+                filters={"category": {"eq": cat.name}},
+            )
+            created.append(cat.name)
+            logger.info("Created product set '%s' (id=%s)", cat.name, result.get("id"))
+        except MetaCatalogError as e:
+            logger.error("Failed to create product set '%s': %s", cat.name, e)
+            errors.append(f"{cat.name}: {e}")
+
+    removed: list[str] = []
+    if remove_stale:
+        for name, ps in existing_by_name.items():
+            if name == DEFAULT_PRODUCT_SET_NAME:
+                continue
+            if name in category_names:
+                continue
+            try:
+                await client.delete_product_set(ps["id"])
+                removed.append(name)
+                logger.info("Deleted stale product set '%s' (id=%s)", name, ps.get("id"))
+            except MetaCatalogError as e:
+                logger.error("Failed to delete stale product set '%s': %s", name, e)
+                errors.append(f"{name}: {e}")
+
+    return {
+        "success": not errors,
+        "total_categories": len(categories),
+        "created": created,
+        "removed": removed,
+        "existing": len(existing),
+        "errors": errors,
+    }

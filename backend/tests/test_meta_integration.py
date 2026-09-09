@@ -6,6 +6,7 @@ These tests use mocks and do NOT make any real Meta API calls.
 from __future__ import annotations
 
 import asyncio
+import json
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -163,6 +164,20 @@ def test_meta_catalog_client_handle_error():
     resp.text = '{"error":{"message":"bad"}}'
     with pytest.raises(MetaCatalogError):
         client._handle(resp)
+
+
+def test_meta_catalog_client_create_product_set():
+    client = MetaCatalogClient(access_token="tok", catalog_id="2056406215238982")
+    with patch.object(client, "_post", new=AsyncMock(return_value={"id": "set-1"})) as mock_post:
+        result = asyncio.run(
+            client.create_product_set("Dairy Products", {"category": {"eq": "Dairy Products"}})
+        )
+        assert result == {"id": "set-1"}
+        # filter must be JSON-encoded and carried in the form body.
+        call = mock_post.call_args
+        assert call.args[0].endswith("/product_sets")
+        assert json.loads(call.args[1]["filter"]) == {"category": {"eq": "Dairy Products"}}
+        assert call.args[1]["name"] == "Dairy Products"
 
 
 # ── Order processing tests (mocked session) ──────────────────────────────────
