@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # Platform-level WhatsApp kill switch
     whatsapp_platform_enabled: bool = Field(default=False)
 
+    # Store local timezone used for WhatsApp store-hours checks (IANA name).
+    store_timezone: str = "Asia/Kolkata"
+
     # Meta integration (app-level credentials; catalog/token live per-store in DB)
     meta_app_id: str = ""
     meta_app_secret: str = ""

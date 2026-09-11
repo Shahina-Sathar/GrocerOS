@@ -65,7 +65,7 @@ async def process_message(
     # Track the customer so order processing can look up their name.
     await _get_or_create_customer(session, store_id, from_phone)
 
-    if not is_store_open(store.open_hour, store.close_hour):
+    if not is_store_open(store.open_hour, store.close_hour, tz=settings.store_timezone):
         open_label = f"{store.open_hour}:00"
         close_label = f"{store.close_hour}:00" if store.close_hour > 0 else "00:00"
         await api.send_text(
