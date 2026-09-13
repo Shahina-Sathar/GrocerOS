@@ -113,7 +113,7 @@ When a customer submits a native WhatsApp cart order, Meta sends a webhook with 
 **Required Feed Fields**:
 ```csv
 id,name,description,availability,condition,price,currency,link,image_link,brand,category,quantity_to_sell_on_facebook
-SKU-RICE-001,Rice (Matta),Premium Matta Rice 1kg,in stock,new,6500,INR,https://greenland.millx.in/products/1,https://storage.googleapis.com/.../rice.jpg,Greenland Supermarket,Grains,100
+SKU-RICE-001,Rice (Matta),Premium Matta Rice 1kg,in stock,new,6500,INR,https://example.com/products/1,https://storage.googleapis.com/.../rice.jpg,Demo Supermarket,Grains,100
 ```
 
 **Pros**:
@@ -221,9 +221,9 @@ Available Inventory = Provided Inventory - Not Acknowledged Orders
 | `condition` | Enum | ✅ | `new` | Hardcode `new` |
 | `price` | Integer | ✅ | `6500` (₹65.00 in paise) | `Product.selling_price * 100` |
 | `currency` | String | ✅ | `INR` | Hardcode `INR` |
-| `link` | String | ✅ | `https://greenland.millx.in/products/1` | Generate product URL |
+| `link` | String | ✅ | `https://<storefront_url>/products/1` | `Store.storefront_url` + product id (omitted when unset) |
 | `image_link` | String | ✅ | `https://storage.googleapis.com/.../rice.jpg` | `Product.clearance_image_url` or placeholder |
-| `brand` | String | ✅ | `Greenland Supermarket` | `Store.name` |
+| `brand` | String | ✅ | `Demo Supermarket` | `Store.name` |
 | `quantity_to_sell_on_facebook` | Integer | Recommended | `100` | `Inventory.current_stock` |
 
 ### Field Mapping Strategy
@@ -237,7 +237,7 @@ def map_product_to_meta(product, inventory, store) -> dict:
         "condition": "new",
         "price": int(float(product.selling_price) * 100),
         "currency": "INR",
-        "link": f"https://greenland.millx.in/products/{product.id}",
+        "link": f"{store.storefront_url}/products/{product.id}" if store.storefront_url else "",
         "image_link": product.clearance_image_url or "https://via.placeholder.com/500",
         "brand": store.name,
         "category": product.category.name if product.category else "Grocery",

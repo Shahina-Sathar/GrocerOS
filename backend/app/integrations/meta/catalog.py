@@ -34,13 +34,20 @@ def map_product_to_meta(
     product: Product,
     inventory: Inventory,
     store: Store,
-    base_url: str = "https://greenland.millx.in",
+    base_url: str | None = None,
 ) -> dict:
-    """Map a GrocerOS product to Meta catalog payload."""
+    """Map a GrocerOS product to Meta catalog payload.
+
+    The product ``link`` points at the tenant's own storefront
+    (``Store.storefront_url``) so every store's catalog links to its own shop.
+    No domain is hardcoded: if a store has no storefront URL configured the
+    ``link`` field is omitted.
+    """
     stock = inventory.current_stock if inventory else Decimal("0")
     category = product.category.name if product.category else "Grocery"
+    storefront_url = (base_url or (store.storefront_url if store else "") or "").rstrip("/")
 
-    return {
+    payload = {
         "retailer_id": _retailer_id(product),
         "name": product.name[:150],
         "description": (product.clearance_description or product.name)[:5000],
@@ -48,7 +55,6 @@ def map_product_to_meta(
         "condition": "new",
         "price": price_in_paise(product.selling_price),
         "currency": "INR",
-        "link": f"{base_url}/products/{product.id}",
         "image_url": product.image_url
         or product.clearance_image_url
         or "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Glass_of_Milk_%2833657535532%29.jpg/330px-Glass_of_Milk_%2833657535532%29.jpg",
@@ -56,6 +62,9 @@ def map_product_to_meta(
         "category": category[:80],
         "quantity_to_sell_on_facebook": int(float(stock)),
     }
+    if storefront_url:
+        payload["link"] = f"{storefront_url}/products/{product.id}"
+    return payload
 
 
 def map_inventory_update(product: Product, inventory: Inventory) -> dict:

@@ -38,6 +38,38 @@ class WhatsAppAPIService:
         }
         return await self._send(payload)
 
+    async def send_url_button(
+        self,
+        to: str,
+        body_text: str,
+        url: str,
+        display_text: str = "Open our store",
+    ) -> dict[str, Any]:
+        """Send an interactive message with a single call-to-action URL button.
+
+        ``display_text`` is truncated to 20 characters (Meta limit). The URL
+        must be HTTPS.
+        """
+        interactive: dict[str, Any] = {
+            "type": "cta_url",
+            "body": {"text": body_text},
+            "action": {
+                "name": "cta_url",
+                "parameters": {
+                    "display_text": display_text[:20],
+                    "url": url,
+                },
+            },
+        }
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to,
+            "type": "interactive",
+            "interactive": interactive,
+        }
+        return await self._send(payload)
+
     async def send_catalog_message(
         self,
         to: str,

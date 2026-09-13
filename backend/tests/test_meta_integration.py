@@ -46,9 +46,10 @@ def make_inventory(stock="100"):
     return inv
 
 
-def make_store(name="Greenland Supermarket"):
+def make_store(name="Demo Supermarket", storefront_url="https://store.example.com"):
     store = MagicMock()
     store.name = name
+    store.storefront_url = storefront_url
     return store
 
 
@@ -83,10 +84,10 @@ def test_map_product_to_meta_fields():
     assert payload["condition"] == "new"
     assert payload["price"] == 6500
     assert payload["currency"] == "INR"
-    assert payload["brand"] == "Greenland Supermarket"
+    assert payload["brand"] == "Demo Supermarket"
     assert payload["category"] == "Grains"
     assert payload["quantity_to_sell_on_facebook"] == 100
-    assert payload["link"] == "https://greenland.millx.in/products/4"
+    assert payload["link"] == "https://store.example.com/products/4"
     assert "image_url" in payload
 
 
@@ -96,6 +97,14 @@ def test_map_product_to_meta_generates_retailer_id():
     store = make_store()
     payload = map_product_to_meta(product, inventory, store)
     assert payload["retailer_id"] == "PROD-9"
+
+
+def test_map_product_to_meta_omits_link_without_storefront():
+    product = make_product(pid=4, name="Rice", price="65.00", retailer_id="PROD-4")
+    inventory = make_inventory("100")
+    store = make_store(storefront_url=None)
+    payload = map_product_to_meta(product, inventory, store)
+    assert "link" not in payload
 
 
 def test_map_product_to_meta_out_of_stock():

@@ -21,9 +21,9 @@ async def handle_webhook_payload(
     """Parse a Meta WhatsApp webhook payload and dispatch.
 
     - ``type: "order"`` messages (native cart orders) go to ``process_meta_order``.
-    - All other inbound messages (text, location, …) are answered with the
-      native catalog message via ``process_message`` (no conversational
-      category browsing).
+    - All other inbound messages (text, location, …) are answered with a
+      storefront app URL button via ``process_message`` (deep link into the
+      tenant's shopping app; no conversational category browsing).
     """
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
@@ -41,7 +41,7 @@ async def handle_webhook_payload(
                     continue
 
                 # Only text (and a few other) messages trigger a reply. The bot
-                # sends the same native catalog message regardless of content.
+                # sends the same storefront app-link button regardless of content.
                 if msg_type not in ("text", "interactive", "location", "button"):
                     logger.info("Unknown message type: %s from %s", msg_type, from_phone)
                     continue

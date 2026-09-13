@@ -62,9 +62,9 @@ SUPABASE (Sale + Reduced Inventory)
 | `condition` | `"new"` (hardcoded) | Grocery products always new |
 | `price` | `int(Product.selling_price * 100)` | Convert to paise (smallest unit) |
 | `currency` | `"INR"` (hardcoded) | India |
-| `link` | `f"https://greenland.millx.in/products/{Product.id}"` | |
+| `link` | `f"{Store.storefront_url}/products/{Product.id}"` (omitted when unset) | Per-tenant storefront |
 | `image_link` | `Product.clearance_image_url` or placeholder | Must be public URL |
-| `brand` | `Store.name` | "Greenland Supermarket" |
+| `brand` | `Store.name` | |
 | `category` | `Category.name` | |
 | `quantity_to_sell_on_facebook` | `int(Inventory.current_stock)` | |
 

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Integer, Numeric, String
+from sqlalchemy import Boolean, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -19,6 +19,10 @@ class Store(TimestampMixin, Base):
     open_hour: Mapped[int] = mapped_column(Integer, default=7, nullable=False)
     close_hour: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notification_phone: Mapped[str | None] = mapped_column(String(30))
+    # Base URL of the tenant's own storefront/shopping app (no trailing slash).
+    # Used for WhatsApp deep links and product catalog links; no domain is
+    # hardcoded so every tenant points at its own shop.
+    storefront_url: Mapped[str | None] = mapped_column(Text)
 
     users: Mapped[list["User"]] = relationship(back_populates="store", cascade="all, delete-orphan")
     categories: Mapped[list["Category"]] = relationship(
