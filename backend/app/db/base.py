@@ -1,4 +1,5 @@
 from app.db.base_class import Base
+from app.models.cart import Cart, CartItem
 from app.models.category import Category
 from app.models.inventory import Inventory
 from app.models.inventory_transaction import InventoryTransaction
@@ -10,10 +11,12 @@ from app.models.store_whatsapp_config import StoreWhatsAppConfig
 from app.models.supplier import Supplier
 from app.models.unit import Unit
 from app.models.user import User
-from app.models.whatsapp import WhatsAppCustomer, WhatsAppCustomerAddress, WhatsAppConversation
+from app.models.whatsapp import WhatsAppConversation, WhatsAppCustomer, WhatsAppCustomerAddress
 
 __all__ = [
     "Base",
+    "Cart",
+    "CartItem",
     "Category",
     "Inventory",
     "InventoryTransaction",
@@ -27,7 +30,7 @@ __all__ = [
     "Supplier",
     "Unit",
     "User",
+    "WhatsAppConversation",
     "WhatsAppCustomer",
     "WhatsAppCustomerAddress",
-    "WhatsAppConversation",
 ]

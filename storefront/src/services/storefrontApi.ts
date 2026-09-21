@@ -1,0 +1,36 @@
+import { STORE_SLUG } from "../config";
+import type { Cart, Category, Order, Product, StorefrontStore } from "../types";
+import api from "./api";
+
+export const storefrontApi = {
+  getStore: () => api.get<StorefrontStore>(`/storefront/${STORE_SLUG}`).then((r) => r.data),
+
+  getCategories: () =>
+    api.get<Category[]>(`/storefront/${STORE_SLUG}/categories`).then((r) => r.data),
+
+  getProducts: (params?: { category_id?: number; search?: string }) =>
+    api.get<Product[]>(`/storefront/${STORE_SLUG}/products`, { params }).then((r) => r.data),
+
+  getProduct: (id: number) =>
+    api.get<Product>(`/storefront/${STORE_SLUG}/products/${id}`).then((r) => r.data),
+
+  getOrCreateCart: (phone: string) =>
+    api.post<Cart>(`/storefront/${STORE_SLUG}/cart`, { phone }).then((r) => r.data),
+
+  getCart: () => api.get<Cart>(`/storefront/${STORE_SLUG}/cart`).then((r) => r.data),
+
+  addItem: (productId: number, quantity: number) =>
+    api.post<Cart>(`/storefront/${STORE_SLUG}/cart/items`, { product_id: productId, quantity }).then((r) => r.data),
+
+  updateItem: (itemId: number, quantity: number) =>
+    api.patch<Cart>(`/storefront/${STORE_SLUG}/cart/items/${itemId}`, { quantity }).then((r) => r.data),
+
+  removeItem: (itemId: number) =>
+    api.delete<Cart>(`/storefront/${STORE_SLUG}/cart/items/${itemId}`).then((r) => r.data),
+
+  checkout: (payload: { name: string; delivery_address: string; phone?: string; notes?: string }) =>
+    api.post<Order>(`/storefront/${STORE_SLUG}/checkout`, payload).then((r) => r.data),
+
+  getOrder: (orderId: number, token: string) =>
+    api.get<Order>(`/storefront/${STORE_SLUG}/orders/${orderId}`, { params: { token } }).then((r) => r.data),
+};

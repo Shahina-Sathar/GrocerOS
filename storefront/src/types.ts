@@ -1,0 +1,70 @@
+export interface StorefrontStore {
+  slug: string | null;
+  name: string;
+  logo_url: string | null;
+  tagline: string | null;
+  open_hour: number;
+  close_hour: number;
+  timezone: string;
+  delivery_radius_km: number | null;
+  storefront_url: string | null;
+  upi_name: string | null;
+  phone: string | null;
+  address: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+}
+
+export interface Product {
+  id: number;
+  name: string;
+  category_id: number;
+  category_name: string;
+  unit_name: string;
+  unit_symbol: string;
+  allows_decimal: boolean;
+  selling_price: number;
+  image_url: string | null;
+  current_stock: number;
+  is_clearance: boolean;
+  clearance_price: number | null;
+  clearance_discount_percent: number | null;
+  clearance_description: string | null;
+}
+
+export interface CartItem {
+  id: number;
+  product_id: number;
+  name: string;
+  image_url: string | null;
+  unit_symbol: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+  current_stock: number;
+}
+
+export interface Cart {
+  cart_id: number;
+  cart_token: string;
+  status: string;
+  items: CartItem[];
+  totals: { subtotal: number; item_count: number };
+}
+
+export interface Order {
+  order_id: number;
+  total_amount: number;
+  payment_status: string;
+  payment_method: string;
+  upi_intent: string;
+  upi_id: string;
+  upi_name: string | null;
+  note: string;
+  created_at: string;
+}

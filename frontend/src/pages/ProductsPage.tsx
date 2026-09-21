@@ -3,7 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useWorkspace } from "../hooks/useProducts";
 import { useDebounce } from "../hooks/useDebounce";
 import { ProductFormData, Product } from "../types/product";
-import { ProductForm, ProductCard, ProductTable, StockAdjustmentModal } from "../components/products";
+import { ProductForm, ProductCard, ProductTable, StockAdjustmentModal, EditProductModal } from "../components/products";
 import { ClearanceModal } from "../components/clearance/ClearanceModal";
 import { Card, CardSkeleton, TableSkeleton, Button } from "../components/ui";
 
@@ -22,7 +22,7 @@ const EMPTY_FORM: ProductFormData = {
 
 export function ProductsPage() {
   const { user } = useAuth();
-  const { products, categories, units, isLoading, loadWorkspace, createProduct, adjustStock } =
+  const { products, categories, units, isLoading, loadWorkspace, createProduct, updateProduct, adjustStock } =
     useWorkspace();
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 250);
@@ -36,6 +36,10 @@ export function ProductsPage() {
   // Stock adjustment modal
   const [adjustModalOpen, setAdjustModalOpen] = useState(false);
   const [adjustProduct, setAdjustProduct] = useState<Product | null>(null);
+
+  // Edit modal
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editProduct, setEditProduct] = useState<Product | null>(null);
 
   // Clearance modal
   const [clearanceModalOpen, setClearanceModalOpen] = useState(false);
@@ -90,6 +94,15 @@ export function ProductsPage() {
   const handleAdjustSubmit = async (quantity: number, reason: string) => {
     if (!adjustProduct) return;
     await adjustStock(adjustProduct.id, quantity, reason);
+  };
+
+  const handleEditClick = (product: Product) => {
+    setEditProduct(product);
+    setEditModalOpen(true);
+  };
+
+  const handleEditSubmit = async (productId: number, form: ProductFormData, currentStock: number) => {
+    await updateProduct(productId, form, currentStock);
   };
 
   const filteredProducts = showLowStockOnly
@@ -186,6 +199,7 @@ export function ProductsPage() {
               <ProductTable
                 products={filteredProducts}
                 onAdjustStock={handleAdjustClick}
+                onEdit={canManage ? handleEditClick : undefined}
                 onClearance={canManage ? (product) => {
                   setClearanceProduct(product);
                   setClearanceModalOpen(true);
@@ -193,7 +207,7 @@ export function ProductsPage() {
               />
               <div className="divide-y divide-slate-100 md:hidden">
                 {filteredProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} onAdjustStock={handleAdjustClick} />
+                  <ProductCard key={product.id} product={product} onAdjustStock={handleAdjustClick} onEdit={canManage ? handleEditClick : undefined} />
                 ))}
                 {filteredProducts.length === 0 && (
                   <p className="px-4 py-8 text-center text-sm text-slate-600">No products found.</p>
@@ -211,6 +225,17 @@ export function ProductsPage() {
           productName={adjustProduct.name}
           currentStock={adjustProduct.stock}
           onSubmit={handleAdjustSubmit}
+        />
+      )}
+
+      {editProduct && (
+        <EditProductModal
+          isOpen={editModalOpen}
+          onClose={() => setEditModalOpen(false)}
+          product={editProduct}
+          categories={categories}
+          units={units}
+          onSubmit={handleEditSubmit}
         />
       )}
 

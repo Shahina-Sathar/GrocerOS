@@ -18,6 +18,11 @@ interface WorkspaceState {
 interface ProductActions {
   loadWorkspace: (filters?: ProductFilters) => Promise<void>;
   createProduct: (form: ProductFormData) => Promise<void>;
+  updateProduct: (
+    productId: number,
+    form: ProductFormData,
+    currentStock: number
+  ) => Promise<void>;
   adjustStock: (productId: number, quantity: number, reason?: string) => Promise<void>;
 }
 
@@ -35,7 +40,9 @@ function mapProducts(
     sku: p.sku,
     barcode: p.barcode,
     category: categoriesById.get(p.category_id)?.name ?? "Uncategorized",
+    categoryId: p.category_id,
     unit: unitsById.get(p.unit_id)?.symbol ?? "",
+    unitId: p.unit_id,
     productType: p.product_type,
     stock: Number(p.inventory?.current_stock ?? 0),
     lowStockThreshold: Number(p.low_stock_threshold),
@@ -106,6 +113,35 @@ export function useWorkspace(): WorkspaceState & ProductActions {
     [token, loadWorkspace]
   );
 
+  const updateProduct = useCallback(
+    async (productId: number, form: ProductFormData, currentStock: number) => {
+      if (!token) return;
+      setError("");
+
+      await productService.update(productId, {
+        name: form.name.trim(),
+        category_id: Number(form.categoryId),
+        unit_id: Number(form.unitId),
+        product_type: form.productType,
+        sku: form.sku.trim() || null,
+        barcode: form.barcode.trim() || null,
+        purchase_price: Number(form.purchasePrice).toFixed(2),
+        selling_price: Number(form.sellingPrice).toFixed(2),
+        low_stock_threshold: Number(form.lowStockThreshold).toFixed(3),
+      });
+
+      // Stock is changed through the audited adjustment endpoint (delta based).
+      const newStock = Number(form.stock);
+      const delta = newStock - currentStock;
+      if (delta !== 0) {
+        await productService.adjustStock(productId, delta, "Stock updated via product edit");
+      }
+
+      await loadWorkspace();
+    },
+    [token, loadWorkspace]
+  );
+
   const adjustStock = useCallback(
     async (productId: number, quantity: number, reason: string = "Manual adjustment") => {
       if (!token) return;
@@ -125,6 +161,7 @@ export function useWorkspace(): WorkspaceState & ProductActions {
     error,
     loadWorkspace,
     createProduct,
+    updateProduct,
     adjustStock,
   };
 }

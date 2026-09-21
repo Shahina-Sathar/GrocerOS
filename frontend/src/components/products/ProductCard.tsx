@@ -5,9 +5,10 @@ import { formatStock, formatMoney } from "../../utils/formatters";
 interface ProductCardProps {
   product: Product;
   onAdjustStock: (productId: number, quantity: number) => void;
+  onEdit?: (product: Product) => void;
 }
 
-export function ProductCard({ product, onAdjustStock }: ProductCardProps) {
+export function ProductCard({ product, onAdjustStock, onEdit }: ProductCardProps) {
   const isLowStock = product.stock <= product.lowStockThreshold;
 
   return (
@@ -17,9 +18,20 @@ export function ProductCard({ product, onAdjustStock }: ProductCardProps) {
           <p className="truncate font-medium">{product.name}</p>
           <p className="mt-1 text-sm text-slate-600">{product.category}</p>
         </div>
-        <Badge variant={product.productType === "loose" ? "default" : "success"}>
-          {product.productType}
-        </Badge>
+        <div className="flex shrink-0 items-center gap-2">
+          {onEdit && (
+            <button
+              onClick={() => onEdit(product)}
+              className="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-teal-700"
+              type="button"
+            >
+              Edit
+            </button>
+          )}
+          <Badge variant={product.productType === "loose" ? "default" : "success"}>
+            {product.productType}
+          </Badge>
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm">

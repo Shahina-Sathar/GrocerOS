@@ -1,0 +1,104 @@
+"""Public storefront schemas (catalog, server-side cart, guest checkout)."""
+
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import Field
+
+from app.schemas.common import BaseSchema
+
+
+class StorefrontStore(BaseSchema):
+    slug: str | None
+    name: str
+    logo_url: str | None = None
+    tagline: str | None = None
+    open_hour: int
+    close_hour: int
+    timezone: str
+    delivery_radius_km: Decimal | None = None
+    storefront_url: str | None = None
+    upi_name: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    latitude: Decimal | None = None
+    longitude: Decimal | None = None
+
+
+class StorefrontCategory(BaseSchema):
+    id: int
+    name: str
+
+
+class StorefrontProduct(BaseSchema):
+    id: int
+    name: str
+    category_id: int
+    category_name: str
+    unit_name: str
+    unit_symbol: str
+    allows_decimal: bool
+    selling_price: Decimal
+    image_url: str | None = None
+    current_stock: Decimal
+    is_clearance: bool = False
+    clearance_price: Decimal | None = None
+    clearance_discount_percent: Decimal | None = None
+    clearance_description: str | None = None
+
+
+class CartCreate(BaseSchema):
+    phone: str = Field(min_length=8, max_length=20)
+
+
+class CartItemInput(BaseSchema):
+    product_id: int
+    quantity: Decimal = Field(gt=0, le=999, decimal_places=3)
+
+
+class CartItemUpdate(BaseSchema):
+    quantity: Decimal = Field(gt=0, le=999, decimal_places=3)
+
+
+class CartItemRead(BaseSchema):
+    id: int
+    product_id: int
+    name: str
+    image_url: str | None = None
+    unit_symbol: str
+    unit_price: Decimal
+    quantity: Decimal
+    line_total: Decimal
+    current_stock: Decimal
+
+
+class CartTotals(BaseSchema):
+    subtotal: Decimal
+    item_count: int
+
+
+class CartRead(BaseSchema):
+    cart_id: int
+    cart_token: str
+    status: str
+    items: list[CartItemRead]
+    totals: CartTotals
+
+
+class CheckoutIn(BaseSchema):
+    name: str = Field(min_length=1, max_length=120)
+    delivery_address: str = Field(min_length=5, max_length=500)
+    phone: str | None = Field(default=None, max_length=20)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class OrderRead(BaseSchema):
+    order_id: int
+    total_amount: Decimal
+    payment_status: str
+    payment_method: str
+    upi_intent: str
+    upi_id: str
+    upi_name: str | None = None
+    note: str
+    created_at: datetime

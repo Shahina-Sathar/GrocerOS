@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -43,6 +43,22 @@ async def update_sale_delivery_status(
     if sale is None:
         return None
     sale.delivery_status = delivery_status
+    sale.updated_by_id = updated_by_id
+    await session.flush()
+    return sale
+
+
+async def update_sale_payment_status(
+    session: AsyncSession,
+    store_id: int,
+    sale_id: int,
+    payment_status: str,
+    updated_by_id: int,
+) -> Sale | None:
+    sale = await get_sale(session, store_id, sale_id)
+    if sale is None:
+        return None
+    sale.payment_status = payment_status
     sale.updated_by_id = updated_by_id
     await session.flush()
     return sale

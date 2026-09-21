@@ -1,0 +1,498 @@
+"""Storefront service: public catalog, server-side cart, guest checkout with manual UPI.
+
+All prices and stock are authoritative from GrocerOS — never trusted from the
+client. Checkout decrements inventory using the existing (row-locked) stock
+movement service, so concurrent orders cannot oversell.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from urllib.parse import quote
+
+from fastapi import HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import settings
+from app.models.cart import Cart, CartItem
+from app.models.category import Category
+from app.models.inventory_transaction import InventoryTransactionType
+from app.models.product import Product
+from app.models.sale import Sale, SaleItem
+from app.models.store import Store
+from app.models.store_whatsapp_config import StoreWhatsAppConfig
+
+logger = logging.getLogger(__name__)
+
+CART_TTL_HOURS = 24 * 7  # abandoned carts are considered stale after a week
+WEB_ORDER_SOURCE = "web"
+UPI_PAYMENT_METHOD = "upi"
+PAYMENT_STATUS_PENDING = "pending"
+
+
+# ── Store resolution ──────────────────────────────────────────────────────────
+
+
+async def get_store_by_slug(session: AsyncSession, slug: str) -> Store | None:
+    result = await session.execute(
+        select(Store).where(Store.slug == slug, Store.is_active.is_(True))
+    )
+    return result.scalar_one_or_none()
+
+
+async def require_store(session: AsyncSession, slug: str) -> Store:
+    store = await get_store_by_slug(session, slug)
+    if store is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
+    return store
+
+
+# ── Catalog ───────────────────────────────────────────────────────────────────
+
+
+async def get_storefront(session: AsyncSession, store: Store) -> dict:
+    result = await session.execute(
+        select(StoreWhatsAppConfig).where(StoreWhatsAppConfig.store_id == store.id)
+    )
+    config = result.scalar_one_or_none()
+    return {
+        "slug": store.slug,
+        "name": store.name,
+        "logo_url": store.logo_url,
+        "tagline": store.tagline,
+        "open_hour": store.open_hour,
+        "close_hour": store.close_hour,
+        "timezone": settings.store_timezone,
+        "delivery_radius_km": config.delivery_radius_km if config else None,
+        "storefront_url": store.storefront_url,
+        "upi_name": store.upi_name,
+        "phone": store.phone,
+        "address": store.address,
+        "latitude": store.latitude,
+        "longitude": store.longitude,
+    }
+
+
+async def list_categories(session: AsyncSession, store_id: int) -> list[Category]:
+    result = await session.execute(
+        select(Category).where(Category.store_id == store_id).order_by(Category.name)
+    )
+    return list(result.scalars().all())
+
+
+async def list_products(
+    session: AsyncSession,
+    store_id: int,
+    category_id: int | None = None,
+    search: str | None = None,
+) -> list[Product]:
+    query = (
+        select(Product)
+        .options(
+            selectinload(Product.inventory),
+            selectinload(Product.category),
+            selectinload(Product.unit),
+        )
+        .where(Product.store_id == store_id, Product.is_active.is_(True))
+    )
+    if category_id is not None:
+        query = query.where(Product.category_id == category_id)
+    if search:
+        query = query.where(Product.name.ilike(f"%{search.strip()}%"))
+    result = await session.execute(query.order_by(Product.name))
+    return list(result.scalars().all())
+
+
+async def get_product_for_store(
+    session: AsyncSession, store_id: int, product_id: int
+) -> Product | None:
+    result = await session.execute(
+        select(Product)
+        .options(
+            selectinload(Product.inventory),
+            selectinload(Product.category),
+            selectinload(Product.unit),
+        )
+        .where(
+            Product.store_id == store_id,
+            Product.id == product_id,
+            Product.is_active.is_(True),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+def _stock(product: Product) -> Decimal:
+    return product.inventory.current_stock if product.inventory else Decimal(0)
+
+
+def _effective_price(product: Product) -> Decimal:
+    if product.is_clearance and product.clearance_price is not None:
+        return product.clearance_price
+    return product.selling_price
+
+
+def to_product_dict(product: Product) -> dict:
+    return {
+        "id": product.id,
+        "name": product.name,
+        "category_id": product.category_id,
+        "category_name": product.category.name if product.category else "Grocery",
+        "unit_name": product.unit.name if product.unit else "",
+        "unit_symbol": product.unit.symbol if product.unit else "",
+        "allows_decimal": bool(product.unit and product.unit.allows_decimal),
+        "selling_price": product.selling_price,
+        "image_url": product.image_url or product.clearance_image_url,
+        "current_stock": _stock(product),
+        "is_clearance": product.is_clearance,
+        "clearance_price": product.clearance_price,
+        "clearance_discount_percent": product.clearance_discount_percent,
+        "clearance_description": product.clearance_description,
+    }
+
+
+# ── Cart ──────────────────────────────────────────────────────────────────────
+
+
+def _normalize_phone(phone: str) -> str:
+    return phone.strip().lstrip("+").replace(" ", "")
+
+
+def _refresh_expiry(cart: Cart) -> None:
+    cart.expires_at = datetime.now(UTC) + timedelta(hours=CART_TTL_HOURS)
+
+
+def _cart_base_query(token: str, store_id: int):
+    now = datetime.now(UTC)
+    return (
+        select(Cart)
+        .options(
+            selectinload(Cart.items)
+            .selectinload(CartItem.product)
+            .selectinload(Product.inventory),
+            selectinload(Cart.items).selectinload(CartItem.product).selectinload(Product.unit),
+        )
+        .where(
+            Cart.store_id == store_id,
+            Cart.token == token,
+            Cart.status == "active",
+            or_(Cart.expires_at.is_(None), Cart.expires_at > now),
+        )
+    )
+
+
+async def get_cart_by_token(session: AsyncSession, store_id: int, token: str) -> Cart | None:
+    result = await session.execute(_cart_base_query(token, store_id))
+    return result.scalar_one_or_none()
+
+
+async def get_or_create_cart(session: AsyncSession, store_id: int, phone: str) -> Cart:
+    phone = _normalize_phone(phone)
+    result = await session.execute(
+        select(Cart).where(
+            Cart.store_id == store_id,
+            Cart.phone == phone,
+            Cart.status == "active",
+        )
+    )
+    cart = result.scalars().first()
+    if cart is None:
+        cart = Cart(
+            store_id=store_id,
+            phone=phone,
+            token=secrets.token_urlsafe(32),
+            status="active",
+            expires_at=datetime.now(UTC) + timedelta(hours=CART_TTL_HOURS),
+        )
+        session.add(cart)
+        await session.flush()
+    else:
+        _refresh_expiry(cart)
+        await session.flush()
+    return cart
+
+
+async def reload_cart(session: AsyncSession, cart_id: int) -> Cart:
+    result = await session.execute(
+        select(Cart)
+        .options(
+            selectinload(Cart.items)
+            .selectinload(CartItem.product)
+            .selectinload(Product.inventory),
+            selectinload(Cart.items).selectinload(CartItem.product).selectinload(Product.unit),
+        )
+        .where(Cart.id == cart_id)
+        # The session uses expire_on_commit=False, so force the identity-mapped
+        # cart's collections to be refreshed from the DB after a mutation.
+        .execution_options(populate_existing=True)
+    )
+    cart = result.scalar_one()
+    return cart
+
+
+async def add_cart_item(
+    session: AsyncSession,
+    store_id: int,
+    cart: Cart,
+    product_id: int,
+    quantity: Decimal,
+) -> None:
+    product = await get_product_for_store(session, store_id, product_id)
+    if product is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+    stock = _stock(product)
+    if stock <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"'{product.name}' is out of stock")
+
+    existing = next((item for item in cart.items if item.product_id == product_id), None)
+    requested = existing.quantity + quantity if existing is not None else quantity
+    if stock < requested:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Only {stock} of '{product.name}' available",
+        )
+
+    if existing is not None:
+        existing.quantity = requested
+    else:
+        session.add(CartItem(cart_id=cart.id, product_id=product_id, quantity=quantity))
+    _refresh_expiry(cart)
+    await session.flush()
+
+
+async def update_cart_item(
+    session: AsyncSession,
+    store_id: int,
+    cart: Cart,
+    item_id: int,
+    quantity: Decimal,
+) -> None:
+    item = next((i for i in cart.items if i.id == item_id), None)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cart item not found")
+    product = item.product
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Product is not available")
+    stock = _stock(product)
+    if stock < quantity:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Only {stock} of '{product.name}' available",
+        )
+    item.quantity = quantity
+    _refresh_expiry(cart)
+    await session.flush()
+
+
+async def remove_cart_item(session: AsyncSession, cart: Cart, item_id: int) -> None:
+    item = next((i for i in cart.items if i.id == item_id), None)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cart item not found")
+    await session.delete(item)
+    await session.flush()
+
+
+async def cart_to_read(session: AsyncSession, cart: Cart) -> dict:
+    cart = await reload_cart(session, cart.id)
+    items: list[dict] = []
+    subtotal = Decimal("0.00")
+    for item in cart.items:
+        product = item.product
+        if product is None:
+            continue
+        unit_price = _effective_price(product)
+        line_total = (item.quantity * unit_price).quantize(Decimal("0.01"))
+        subtotal += line_total
+        items.append(
+            {
+                "id": item.id,
+                "product_id": product.id,
+                "name": product.name,
+                "image_url": product.image_url or product.clearance_image_url,
+                "unit_symbol": product.unit.symbol if product.unit else "",
+                "unit_price": unit_price,
+                "quantity": item.quantity,
+                "line_total": line_total,
+                "current_stock": _stock(product),
+            }
+        )
+    return {
+        "cart_id": cart.id,
+        "cart_token": cart.token,
+        "status": cart.status,
+        "items": items,
+        "totals": {"subtotal": subtotal.quantize(Decimal("0.01")), "item_count": len(items)},
+    }
+
+
+# ── Checkout & orders ─────────────────────────────────────────────────────────
+
+
+def build_upi_intent(store: Store, amount: Decimal, order_id: int) -> str:
+    """Build a standard UPI deep link (no PSP) for the customer's UPI app.
+
+    The payee `pa` keeps the RAW "@" (never percent-encode it to %40): some UPI
+    apps mis-parse an encoded pa (e.g. abc%40upi -> "abc 40upi") and fail the
+    transaction with "receiver's UPI ID or VPA is not available". Raw "@" is
+    what every UPI QR and manual entry uses. `pn` and `tn` stay encoded.
+
+    `mc` (5411 = grocery/supermarket) and `mode=01` mirror the store's own
+    merchant QR payload; `tr` is the unique order reference.
+    """
+    payee = (store.upi_id or "").strip()
+    if not payee:
+        return ""
+    name = quote((store.upi_name or store.name or "Store").encode("utf-8"), safe="")
+    amt = f"{float(amount):.2f}"
+    note = quote(f"Order #{order_id}".encode(), safe="")
+    intent = (
+        f"upi://pay?pa={payee}&pn={name}&am={amt}&cu=INR&tn={note}"
+        f"&tr=Order{order_id}&mc=5411&mode=01"
+    )
+    logger.info("Generated UPI intent for order %s: %s", order_id, intent)
+    return intent
+
+
+def sale_to_order_payload(store: Store, sale: Sale) -> dict:
+    return {
+        "order_id": sale.id,
+        "total_amount": sale.total_amount,
+        "payment_status": sale.payment_status,
+        "payment_method": sale.payment_method,
+        "upi_intent": build_upi_intent(store, sale.total_amount, sale.id),
+        "upi_id": store.upi_id or "",
+        "upi_name": store.upi_name,
+        "note": f"Order #{sale.id}",
+        "created_at": sale.created_at,
+    }
+
+
+async def get_sale_by_cart_token(
+    session: AsyncSession, store_id: int, token: str
+) -> Sale | None:
+    if not token:
+        return None
+    result = await session.execute(
+        select(Sale).where(
+            Sale.store_id == store_id,
+            Sale.order_source == WEB_ORDER_SOURCE,
+            Sale.payment_reference == token,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def checkout(
+    session: AsyncSession,
+    store: Store,
+    cart_token: str,
+    data,
+) -> dict:
+    """Convert a server-side cart into a web order + UPI intent.
+
+    Idempotent per cart: if the cart was already converted (e.g. a retry after
+    the first request succeeded), the existing order is returned.
+    """
+    cart = await get_cart_by_token(session, store.id, cart_token)
+    if cart is None:
+        existing = await get_sale_by_cart_token(session, store.id, cart_token)
+        if existing is not None:
+            return sale_to_order_payload(store, existing)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cart not found or already processed")
+
+    if not cart.items:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cart is empty")
+
+    # Validate items and compute authoritative totals (never trust the client).
+    subtotal = Decimal("0.00")
+    sale_items: list[SaleItem] = []
+    for item in cart.items:
+        product = item.product
+        if product is None or not product.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A product in your cart is no longer available",
+            )
+        stock = _stock(product)
+        if stock < item.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Only {stock} of '{product.name}' available",
+            )
+        unit_price = _effective_price(product)
+        line_total = (item.quantity * unit_price).quantize(Decimal("0.01"))
+        subtotal += line_total
+        sale_items.append(
+            SaleItem(
+                store_id=store.id,
+                product_id=product.id,
+                quantity=item.quantity,
+                unit_price=unit_price,
+                line_total=line_total,
+            )
+        )
+
+    phone = _normalize_phone(data.phone or cart.phone)
+    sale = Sale(
+        store_id=store.id,
+        customer_name=data.name,
+        customer_phone=phone,
+        sale_date=datetime.now(UTC).date(),
+        subtotal=subtotal,
+        discount=Decimal("0.00"),
+        total_amount=subtotal,
+        payment_method=UPI_PAYMENT_METHOD,
+        payment_status=PAYMENT_STATUS_PENDING,
+        notes=data.notes,
+        delivery_status="pending",
+        delivery_fee=Decimal("0.00"),
+        expected_delivery_minutes=30,
+        order_source=WEB_ORDER_SOURCE,
+        delivery_address=data.delivery_address,
+        # Guards the customer's order lookup without a login.
+        payment_reference=cart.token,
+    )
+    session.add(sale)
+    await session.flush()
+
+    for si in sale_items:
+        si.sale_id = sale.id
+        session.add(si)
+    await session.flush()
+
+    # Decrement inventory transactionally (row-locked inside the stock service).
+    for si in sale_items:
+        await record_stock_movement_for_sale(session, store.id, si, sale.id)
+
+    cart.status = "converted"
+    await session.flush()
+    await session.commit()
+    await session.refresh(sale)
+
+    return sale_to_order_payload(store, sale)
+
+
+async def record_stock_movement_for_sale(
+    session: AsyncSession,
+    store_id: int,
+    sale_item: SaleItem,
+    sale_id: int,
+) -> None:
+    from app.services.stock_service import record_stock_movement
+
+    await record_stock_movement(
+        session,
+        store_id,
+        sale_item.product_id,
+        InventoryTransactionType.SALE,
+        -sale_item.quantity,
+        source_type="sale_item",
+        source_id=sale_item.id,
+        reason=f"Web order #{sale_id}",
+        commit=False,
+    )

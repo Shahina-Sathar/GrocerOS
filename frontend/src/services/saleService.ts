@@ -28,6 +28,8 @@ export interface Sale {
   order_source: string;
   delivery_address: string | null;
   delivery_distance_km: number | null;
+  payment_status: string;
+  payment_reference: string | null;
   items: SaleItemData[];
 }
 
@@ -77,6 +79,13 @@ export const saleService = {
 
   returnItems: async (saleId: number, returnData: SaleReturnCreate): Promise<Sale> => {
     const { data } = await api.post<Sale>(`/sales/${saleId}/return`, returnData);
+    return data;
+  },
+
+  updatePaymentStatus: async (saleId: number, paymentStatus: string): Promise<Sale> => {
+    const { data } = await api.patch<Sale>(`/sales/${saleId}/payment-status`, {
+      payment_status: paymentStatus,
+    });
     return data;
   },
 };

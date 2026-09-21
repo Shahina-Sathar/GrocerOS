@@ -1,6 +1,7 @@
-from pydantic import Field, field_validator, field_serializer
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Any
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -11,6 +12,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 480
     database_url: str = "postgresql+asyncpg://groceros:groceros@localhost:5432/groceros"
     backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Additional origins allowed to call the public storefront API (comma list).
+    storefront_cors_origins: str = ""
 
     # GCS
     gcs_bucket_name: str = ""
@@ -33,8 +36,16 @@ class Settings(BaseSettings):
             return ",".join(value)
         return str(value)
 
+    @field_validator("storefront_cors_origins", mode="before")
+    @classmethod
+    def parse_storefront_cors_origins(cls, value: Any) -> str:
+        if isinstance(value, list):
+            return ",".join(value)
+        return str(value)
+
     def cors_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.backend_cors_origins.split(",") if origin.strip()]
+        origins = self.backend_cors_origins.split(",") + self.storefront_cors_origins.split(",")
+        return [origin.strip() for origin in origins if origin.strip()]
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

@@ -23,6 +23,14 @@ class Store(TimestampMixin, Base):
     # Used for WhatsApp deep links and product catalog links; no domain is
     # hardcoded so every tenant points at its own shop.
     storefront_url: Mapped[str | None] = mapped_column(Text)
+    # Public storefront identity (e.g. "greenland") used by the web storefront.
+    slug: Mapped[str | None] = mapped_column(String(50), unique=True)
+    # Manual UPI payee used to build upi:// pay intents at checkout.
+    upi_id: Mapped[str | None] = mapped_column(String(100))
+    upi_name: Mapped[str | None] = mapped_column(String(120))
+    # Storefront branding — every tenant shows its own logo and tagline.
+    logo_url: Mapped[str | None] = mapped_column(Text)
+    tagline: Mapped[str | None] = mapped_column(String(200))
 
     users: Mapped[list["User"]] = relationship(back_populates="store", cascade="all, delete-orphan")
     categories: Mapped[list["Category"]] = relationship(

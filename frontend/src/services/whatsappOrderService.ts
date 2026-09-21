@@ -28,6 +28,8 @@ export interface Sale {
   order_source: string;
   delivery_address: string | null;
   delivery_distance_km: number | null;
+  payment_status: string;
+  payment_reference: string | null;
   items: SaleItem[];
 }
 

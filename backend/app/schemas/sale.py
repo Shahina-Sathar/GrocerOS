@@ -32,6 +32,10 @@ class SaleItemRead(BaseSchema):
     line_total: Decimal
 
 
+class PaymentStatusUpdate(BaseSchema):
+    payment_status: str = Field(min_length=1, max_length=20)
+
+
 class SaleRead(BaseSchema):
     id: int
     store_id: int
@@ -50,6 +54,8 @@ class SaleRead(BaseSchema):
     order_source: str = "pos"
     delivery_address: str | None = None
     delivery_distance_km: Decimal | None = None
+    payment_status: str = "pending"
+    payment_reference: str | None = None
     items: list[SaleItemRead]
 
 

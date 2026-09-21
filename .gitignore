@@ -78,3 +78,7 @@ backups/
 
 # Auto-generated
 frontend/vite.config.d.ts
+.claude/settings.local.json
+
+# Cloudflare wrangler local cache
+.wrangler/

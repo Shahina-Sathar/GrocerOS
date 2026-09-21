@@ -19,6 +19,11 @@ export function StoreSettingsPage() {
     open_hour: "7",
     close_hour: "0",
     notification_phone: "",
+    storefront_url: "",
+    upi_id: "",
+    upi_name: "",
+    logo_url: "",
+    tagline: "",
   });
 
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
@@ -42,6 +47,11 @@ export function StoreSettingsPage() {
         open_hour: String(data.open_hour),
         close_hour: String(data.close_hour),
         notification_phone: data.notification_phone || "",
+        storefront_url: data.storefront_url || "",
+        upi_id: data.upi_id || "",
+        upi_name: data.upi_name || "",
+        logo_url: data.logo_url || "",
+        tagline: data.tagline || "",
       });
     } catch (err) {
       toast.error(getApiError(err));
@@ -65,6 +75,11 @@ export function StoreSettingsPage() {
         open_hour: parseInt(form.open_hour, 10),
         close_hour: parseInt(form.close_hour, 10),
         notification_phone: form.notification_phone.trim() || null,
+        storefront_url: form.storefront_url.trim() || null,
+        upi_id: form.upi_id.trim() || null,
+        upi_name: form.upi_name.trim() || null,
+        logo_url: form.logo_url.trim() || null,
+        tagline: form.tagline.trim() || null,
       };
 
       const updated = await storeService.updateStore(update);
@@ -312,6 +327,131 @@ export function StoreSettingsPage() {
               onChange={(e) => updateField("notification_phone", e.target.value)}
               className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
               placeholder="+91 98765 43210"
+              disabled={!isOwnerOrManager}
+            />
+          </div>
+        </section>
+
+        {/* UPI Payment */}
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            UPI Payment (Storefront)
+          </h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Used to generate the UPI QR at web-storefront checkout. Orders are
+            marked paid manually after you receive the payment in your UPI app.
+          </p>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                UPI ID (VPA)
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                value={form.upi_id}
+                onChange={(e) => updateField("upi_id", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="greenland@okhdfcbank"
+                disabled={!isOwnerOrManager}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Payee Name
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={form.upi_name}
+                onChange={(e) => updateField("upi_name", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="Greenland Supermarket"
+                disabled={!isOwnerOrManager}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Storefront Branding */}
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Storefront Branding
+          </h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Shown on the customer storefront — each store gets its own logo,
+            name and tagline.
+          </p>
+
+          <div className="mb-4 flex items-center gap-4">
+            {form.logo_url ? (
+              <img
+                src={form.logo_url}
+                alt="Store logo"
+                className="h-14 w-14 rounded-2xl object-cover ring-1 ring-slate-200"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-700 text-lg font-bold text-white">
+                {form.name.charAt(0).toUpperCase() || "S"}
+              </div>
+            )}
+            <div className="text-sm">
+              <p className="font-semibold text-slate-800">{form.name || "Store name"}</p>
+              <p className="text-slate-500">{form.tagline || "Your tagline here"}</p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Logo URL
+              </label>
+              <input
+                type="text"
+                maxLength={500}
+                value={form.logo_url}
+                onChange={(e) => updateField("logo_url", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="https://yourcdn.com/greenland-logo.png"
+                disabled={!isOwnerOrManager}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Tagline
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={form.tagline}
+                onChange={(e) => updateField("tagline", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="Your trusted neighbourhood Supermarket"
+                disabled={!isOwnerOrManager}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Storefront URL */}
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Storefront URL
+          </h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Base URL of the customer-facing shopping app (used for product links
+            and the WhatsApp "Open our store" button).
+          </p>
+
+          <div>
+            <input
+              type="text"
+              maxLength={500}
+              value={form.storefront_url}
+              onChange={(e) => updateField("storefront_url", e.target.value)}
+              className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+              placeholder="https://greenland.millx.in"
               disabled={!isOwnerOrManager}
             />
           </div>

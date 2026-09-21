@@ -28,7 +28,9 @@ export interface Product {
   sku: string | null;
   barcode: string | null;
   category: string;
+  categoryId: number;
   unit: string;
+  unitId: number;
   productType: ProductType;
   stock: number;
   lowStockThreshold: number;

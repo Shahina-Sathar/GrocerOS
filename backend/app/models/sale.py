@@ -35,6 +35,12 @@ class Sale(TimestampMixin, Base):
     delivery_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     meta_order_reference: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    # Web storefront orders track manual UPI payment state (no PSP): pending/paid/failed/refunded.
+    payment_status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    # For web orders this holds the unguessable cart token so the customer can
+    # poll their order without logging in; for PSP-based flows it can hold a
+    # payment reference.
+    payment_reference: Mapped[str | None] = mapped_column(String(255))
 
     store: Mapped["Store"] = relationship(back_populates="sales")
     items: Mapped[list["SaleItem"]] = relationship(

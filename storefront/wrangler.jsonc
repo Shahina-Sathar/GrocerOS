@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "groceros-storefront",
+  "main": "worker.js",
+  "compatibility_date": "2026-09-11",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    { "pattern": "cart.greenland.millx.in", "custom_domain": true }
+  ]
+}

@@ -4,8 +4,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import get_current_user
 from app.db.session import get_session
 from app.models.user import User, UserRole
-from app.repositories.sale_repository import get_sale, list_sales, update_sale_delivery_status
-from app.schemas.sale import SaleCreate, SaleRead, SaleReturnCreate
+from app.repositories.sale_repository import (
+    get_sale,
+    list_sales,
+    update_sale_delivery_status,
+    update_sale_payment_status,
+)
+from app.schemas.sale import PaymentStatusUpdate, SaleCreate, SaleRead, SaleReturnCreate
 from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
 from app.services.sale_service import create_sale, return_sale_items
 
@@ -66,6 +71,24 @@ async def update_delivery_status(
     """Update delivery status of a sale (all roles can update)."""
     sale = await update_sale_delivery_status(
         session, current_user.store_id, sale_id, data.delivery_status, current_user.id,
+    )
+    if sale is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+    await session.commit()
+    await session.refresh(sale)
+    return sale
+
+
+@router.patch("/{sale_id}/payment-status", response_model=SaleRead)
+async def update_payment_status(
+    sale_id: int,
+    data: PaymentStatusUpdate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Update payment status (e.g. mark a manual-UPI web order paid)."""
+    sale = await update_sale_payment_status(
+        session, current_user.store_id, sale_id, data.payment_status, current_user.id,
     )
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")

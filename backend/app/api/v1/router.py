@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from app.analytics.api import router as analytics_router
-from app.api.v1 import auth, categories, clearance, inventory, meta, products, purchases, sales, store, suppliers, units, users, whatsapp, whatsapp_config
+from app.api.v1 import auth, categories, clearance, inventory, meta, products, purchases, sales, store, storefront, suppliers, units, users, whatsapp, whatsapp_config
 
 router = APIRouter()
 router.include_router(auth.router, prefix="/auth", tags=["auth"])
@@ -13,6 +13,7 @@ router.include_router(purchases.router, prefix="/purchases", tags=["purchases"])
 router.include_router(sales.router, prefix="/sales", tags=["sales"])
 router.include_router(suppliers.router, prefix="/suppliers", tags=["suppliers"])
 router.include_router(store.router, prefix="/store", tags=["store"])
+router.include_router(storefront.router, prefix="/storefront", tags=["storefront"])
 router.include_router(units.router, prefix="/units", tags=["units"])
 router.include_router(users.router, prefix="/users", tags=["users"])
 router.include_router(whatsapp.router, prefix="/whatsapp", tags=["whatsapp"])

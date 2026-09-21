@@ -13,11 +13,14 @@ services:
       context: ./backend
       dockerfile: Dockerfile.prod
     restart: always
+    ports:
+      - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: ${SUPABASE_DATABASE_URL:?SUPABASE_DATABASE_URL must be set}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       ENVIRONMENT: production
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-https://millx.in}
+      STOREFRONT_CORS_ORIGINS: ${STOREFRONT_CORS_ORIGINS:-}
       WHATSAPP_PLATFORM_ENABLED: ${WHATSAPP_PLATFORM_ENABLED:-false}
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
@@ -35,6 +38,20 @@ services:
     restart: always
     ports:
       - "127.0.0.1:8080:80"
+    networks:
+      - internal
+    depends_on:
+      - backend
+
+  # ─── Customer Storefront (greenland.millx.in) ──────────────────────────────
+  storefront:
+    image: ghcr.io/shahina-sathar/groceros/groceros-storefront:latest
+    build:
+      context: ./storefront
+      dockerfile: Dockerfile.prod
+    restart: always
+    ports:
+      - "127.0.0.1:8081:80"
     networks:
       - internal
     depends_on:

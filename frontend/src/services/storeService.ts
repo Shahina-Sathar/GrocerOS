@@ -10,6 +10,11 @@ export interface Store {
   open_hour: number;
   close_hour: number;
   notification_phone: string | null;
+  storefront_url: string | null;
+  upi_id: string | null;
+  upi_name: string | null;
+  logo_url: string | null;
+  tagline: string | null;
   is_active: boolean;
 }
 
@@ -22,6 +27,11 @@ export interface StoreUpdate {
   open_hour?: number;
   close_hour?: number;
   notification_phone?: string | null;
+  storefront_url?: string | null;
+  upi_id?: string | null;
+  upi_name?: string | null;
+  logo_url?: string | null;
+  tagline?: string | null;
 }
 
 export const storeService = {

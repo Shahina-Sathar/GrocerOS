@@ -20,7 +20,7 @@ interface CartItem {
   lineTotal: number;
 }
 
-type ViewMode = "pos" | "history" | "invoice" | "whatsapp";
+type ViewMode = "pos" | "history" | "invoice" | "whatsapp" | "web";
 
 export function BillingPage() {
   const { user } = useAuth();
@@ -53,6 +53,10 @@ export function BillingPage() {
   const [whatsappOrders, setWhatsappOrders] = useState<Sale[]>([]);
   const [isLoadingWhatsapp, setIsLoadingWhatsapp] = useState(false);
 
+  // Web storefront orders
+  const [webOrders, setWebOrders] = useState<Sale[]>([]);
+  const [isLoadingWeb, setIsLoadingWeb] = useState(false);
+
   // Invoice view
   const [lastSale, setLastSale] = useState<Sale | null>(null);
 
@@ -74,7 +78,9 @@ export function BillingPage() {
             sku: p.sku,
             barcode: p.barcode,
             category: catsById.get(p.category_id)?.name ?? "",
+            categoryId: p.category_id,
             unit: usById.get(p.unit_id)?.symbol ?? "",
+            unitId: p.unit_id,
             productType: p.product_type,
             stock: Number(p.inventory?.current_stock ?? 0),
             lowStockThreshold: Number(p.low_stock_threshold),
@@ -224,6 +230,48 @@ export function BillingPage() {
     }
   };
 
+  const loadWebOrders = async () => {
+    setIsLoadingWeb(true);
+    setError("");
+    try {
+      const all = await saleService.getAll(200);
+      setWebOrders(all.filter((s) => s.order_source === "web"));
+      setViewMode("web");
+    } catch (err) {
+      setError(getApiError(err));
+    } finally {
+      setIsLoadingWeb(false);
+    }
+  };
+
+  const updateWebPayment = async (saleId: number, paymentStatus: string) => {
+    setError("");
+    setSuccess("");
+    try {
+      await saleService.updatePaymentStatus(saleId, paymentStatus);
+      setWebOrders((prev) =>
+        prev.map((o) => (o.id === saleId ? { ...o, payment_status: paymentStatus } : o))
+      );
+      setSuccess(`Order #${saleId} payment marked as "${paymentStatus}"`);
+    } catch (err) {
+      setError(getApiError(err));
+    }
+  };
+
+  const updateWebDelivery = async (saleId: number, status: string) => {
+    setError("");
+    setSuccess("");
+    try {
+      await whatsappOrderService.updateDeliveryStatus(saleId, status);
+      setWebOrders((prev) =>
+        prev.map((o) => (o.id === saleId ? { ...o, delivery_status: status } : o))
+      );
+      setSuccess(`Order #${saleId} marked as "${status}"`);
+    } catch (err) {
+      setError(getApiError(err));
+    }
+  };
+
   const updateWhatsappStatus = async (saleId: number, status: string) => {
     setError("");
     setSuccess("");
@@ -286,6 +334,13 @@ export function BillingPage() {
           onClick={loadWhatsappOrders}
         >
           WhatsApp Orders
+        </Button>
+        <Button
+          variant={viewMode === "web" ? "primary" : "secondary"}
+          size="sm"
+          onClick={loadWebOrders}
+        >
+          Web Orders
         </Button>
       </div>
 
@@ -639,6 +694,105 @@ export function BillingPage() {
                           onClick={() => updateWhatsappStatus(order.id, action)}
                         >
                           {action === "out_for_delivery" ? "Out for Delivery" : action.charAt(0).toUpperCase() + action.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Web Storefront Orders */}
+      {viewMode === "web" && (
+        <Card padding="none">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-base font-semibold">Web Storefront Orders</h2>
+            <p className="text-xs text-slate-500">
+              UPI orders placed from the online storefront. Verify payment in your UPI app, then mark
+              the order as paid.
+            </p>
+          </div>
+          {isLoadingWeb ? (
+            <div className="px-4 py-8 text-center text-sm text-slate-600">Loading...</div>
+          ) : webOrders.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-slate-600">No web orders yet.</div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {webOrders.map((order) => {
+                const paymentColor: Record<string, "danger" | "warn" | "default" | "success"> = {
+                  pending: "warn",
+                  paid: "success",
+                  failed: "danger",
+                  refunded: "default",
+                };
+                const deliveryActions: Record<string, string[]> = {
+                  pending: ["accepted", "cancelled"],
+                  accepted: ["ready", "cancelled"],
+                  ready: ["out_for_delivery"],
+                  out_for_delivery: ["delivered"],
+                };
+                return (
+                  <div key={order.id} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium">
+                          Order #{order.id}
+                          {order.customer_name && ` · ${order.customer_name}`}
+                        </p>
+                        <p className="text-sm text-slate-500">
+                          {order.sale_date}
+                          {order.customer_phone && ` · ${order.customer_phone}`}
+                          {order.payment_method && ` · ${order.payment_method.toUpperCase()}`}
+                        </p>
+                        {order.delivery_address && (
+                          <p className="mt-1 text-xs text-slate-500">📍 {order.delivery_address}</p>
+                        )}
+                        {order.notes && (
+                          <p className="mt-1 text-xs text-slate-400">📝 {order.notes}</p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-semibold">Rs {formatMoney(Number(order.total_amount))}</p>
+                        <div className="mt-1 flex flex-col items-end gap-1">
+                          <Badge variant={paymentColor[order.payment_status] ?? "default"}>
+                            {order.payment_status === "paid" ? "Paid" : order.payment_status}
+                          </Badge>
+                          <Badge variant="default">{order.delivery_status.replace(/_/g, " ")}</Badge>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {order.payment_status !== "paid" && (
+                        <button
+                          type="button"
+                          className="rounded-md bg-green-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-green-700"
+                          onClick={() => updateWebPayment(order.id, "paid")}
+                        >
+                          Mark paid
+                        </button>
+                      )}
+                      {order.payment_status === "pending" && (
+                        <button
+                          type="button"
+                          className="rounded-md bg-red-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-600"
+                          onClick={() => updateWebPayment(order.id, "failed")}
+                        >
+                          Mark failed
+                        </button>
+                      )}
+                      {(deliveryActions[order.delivery_status] ?? []).map((action) => (
+                        <button
+                          key={action}
+                          type="button"
+                          className="rounded-md bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
+                          onClick={() => updateWebDelivery(order.id, action)}
+                        >
+                          {action === "out_for_delivery"
+                            ? "Out for Delivery"
+                            : action.charAt(0).toUpperCase() + action.slice(1)}
                         </button>
                       ))}
                     </div>
