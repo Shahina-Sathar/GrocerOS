@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { CartPage } from "./pages/CartPage";
 import { CatalogPage } from "./pages/CatalogPage";
@@ -38,6 +38,16 @@ function ScrollManager() {
 export default function App() {
   const phone = useCartStore((s) => s.phone);
   const init = useCartStore((s) => s.init);
+  const navigate = useNavigate();
+
+  // Shoppers arriving from the WhatsApp bot's "Open our store" button come to
+  // shop, so send them straight to the catalogue instead of the landing page.
+  // Replacing the URL also drops ?phone= so it isn't shared if they copy it.
+  useEffect(() => {
+    if (URL_PHONE && window.location.pathname === "/") {
+      navigate("/shop", { replace: true });
+    }
+  }, [navigate]);
 
   // Browsing is open to everyone. When we already know the shopper's phone
   // (WhatsApp deep link or a previous visit) the cart is restored in the
