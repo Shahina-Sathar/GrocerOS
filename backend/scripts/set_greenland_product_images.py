@@ -99,12 +99,15 @@ async def main(apply: bool, sync_meta: bool) -> None:
         if store is None:
             logger.error("Store with slug %r not found.", STORE_SLUG)
             raise SystemExit(1)
+        # Read these now: rollback() expires loaded objects, and a lazy reload
+        # outside the async context would fail.
+        store_id, store_name = store.id, store.name
 
         products = {
             p.id: p
             for p in (
                 await session.execute(
-                    select(Product).where(Product.store_id == store.id, Product.id.in_(IMAGES))
+                    select(Product).where(Product.store_id == store_id, Product.id.in_(IMAGES))
                 )
             ).scalars()
         }
@@ -113,7 +116,7 @@ async def main(apply: bool, sync_meta: bool) -> None:
         for pid, (expected_name, file) in IMAGES.items():
             product = products.get(pid)
             if product is None:
-                logger.warning("SKIP id=%s (%s): not found in store %s", pid, expected_name, store.id)
+                logger.warning("SKIP id=%s (%s): not found in store %s", pid, expected_name, store_id)
                 skipped += 1
                 continue
             if _norm(product.name) != _norm(expected_name):
@@ -136,12 +139,12 @@ async def main(apply: bool, sync_meta: bool) -> None:
             "Updated" if apply else "Dry run: would update",
             changed,
             skipped,
-            store.id,
-            store.name,
+            store_id,
+            store_name,
         )
 
         if apply and sync_meta:
-            result = await sync_all_products(session, store.id)
+            result = await sync_all_products(session, store_id)
             logger.info("Meta re-sync: %s", {k: result[k] for k in ("success", "total", "synced") if k in result})
 
 
