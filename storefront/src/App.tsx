@@ -4,7 +4,6 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { CartPage } from "./pages/CartPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
-import { HomePage } from "./pages/HomePage";
 import { OrderPage } from "./pages/OrderPage";
 import { ProductPage } from "./pages/ProductPage";
 import { CartDrawer } from "./components/CartDrawer";
@@ -35,18 +34,25 @@ function ScrollManager() {
   return null;
 }
 
+/** Old /shop links (website, sent WhatsApp messages) now open the shop at "/". */
+function ShopRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/${search}`} replace />;
+}
+
 export default function App() {
   const phone = useCartStore((s) => s.phone);
   const init = useCartStore((s) => s.init);
   const navigate = useNavigate();
 
-  // Shoppers arriving from the WhatsApp bot's "Open our store" button come to
-  // shop, so send them straight to the catalogue instead of the landing page.
-  // Replacing the URL also drops ?phone= so it isn't shared if they copy it.
+  // Drop ?phone= from the address bar once it's been read, so it isn't shared
+  // if the shopper copies the link. Other params (category, q) are kept.
   useEffect(() => {
-    if (URL_PHONE && window.location.pathname === "/") {
-      navigate("/shop", { replace: true });
-    }
+    if (!URL_PHONE) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete("phone");
+    const qs = params.toString();
+    navigate(`${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`, { replace: true });
   }, [navigate]);
 
   // Browsing is open to everyone. When we already know the shopper's phone
@@ -73,8 +79,8 @@ export default function App() {
       <Header />
       <main id="main" className="flex-1">
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/shop" element={<CatalogPage />} />
+          <Route path="/" element={<CatalogPage />} />
+          <Route path="/shop" element={<ShopRedirect />} />
           <Route path="/products/:id" element={<ProductPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />

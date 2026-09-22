@@ -10,11 +10,8 @@ import { formatHour, isOpenNow } from "../utils/hours";
 import { StoreLogo } from "./StoreLogo";
 
 const NAV = [
-  { to: "/", label: "Home" },
-  { to: "/shop", label: "Shop" },
-  { to: "/#offers", label: "Offers" },
-  { to: "/#about", label: "About" },
-  { to: "/#visit", label: "Visit us" },
+  { to: "/", label: "All products" },
+  { to: "/cart", label: "My cart" },
 ];
 
 function AnnouncementBar() {
@@ -58,7 +55,7 @@ function SearchBox({ className = "", onDone }: { className?: string; onDone?: ()
       className={`relative ${className}`}
       onSubmit={(e) => {
         e.preventDefault();
-        navigate(q.trim() ? `/shop?q=${encodeURIComponent(q.trim())}` : "/shop");
+        navigate(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : "/");
         onDone?.();
       }}
     >

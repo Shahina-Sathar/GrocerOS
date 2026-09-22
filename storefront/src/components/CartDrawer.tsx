@@ -54,7 +54,7 @@ export function CartDrawer() {
             </div>
             <p className="font-display text-xl font-semibold">Your cart is empty</p>
             <p className="text-sm text-slate-500">Add fresh groceries and they'll appear here.</p>
-            <Link to="/shop" onClick={close} className="btn-primary mt-2">
+            <Link to="/" onClick={close} className="btn-primary mt-2">
               Start shopping
             </Link>
           </div>

@@ -18,7 +18,7 @@ export function CartPage() {
           title="Your cart is empty"
           subtitle="Add some fresh groceries and they'll show up here."
           action={
-            <Link to="/shop" className="btn-primary mt-2">
+            <Link to="/" className="btn-primary mt-2">
               Browse products
             </Link>
           }

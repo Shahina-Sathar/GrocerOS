@@ -66,7 +66,7 @@ export function ProductPage() {
   return (
     <div className="page max-w-6xl pb-12 pt-6">
       <Link
-        to="/shop"
+        to="/"
         className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-slate-600 transition hover:text-brand-700"
       >
         <ArrowLeft className="h-4 w-4" /> Back to shop

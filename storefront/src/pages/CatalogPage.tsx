@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { PackageSearch, Search, X } from "lucide-react";
+import { PackageSearch, Search, Tag, X } from "lucide-react";
 
 import { CategoryChips } from "../components/CategoryChips";
 import { EmptyState } from "../components/EmptyState";
@@ -9,6 +9,7 @@ import { ProductCard } from "../components/ProductCard";
 import { ProductGridSkeleton } from "../components/ProductGridSkeleton";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
+import { hasOwnPhoto } from "../utils/format";
 
 export function CatalogPage() {
   const items = useCartStore((s) => s.items);
@@ -58,7 +59,22 @@ export function CatalogPage() {
 
   const qtyByProduct = new Map(items.map((i) => [i.product_id, Number(i.quantity)]));
   const activeCategory = categoriesQuery.data?.find((c) => c.id === categoryId);
-  const count = productsQuery.data?.length ?? 0;
+  const unfiltered = !categoryId && !debounced;
+  // On the first view, lead with products that have the store's own photos
+  // (stable sort, so the rest keeps its order).
+  const products = unfiltered
+    ? [...(productsQuery.data ?? [])].sort(
+        (a, b) => Number(hasOwnPhoto(b.image_url)) - Number(hasOwnPhoto(a.image_url))
+      )
+    : productsQuery.data ?? [];
+  const count = products.length;
+  // Clearance items get their own strip on the unfiltered shop view.
+  const offers =
+    unfiltered
+      ? products.filter(
+          (p) => p.is_clearance && p.clearance_price != null && Number(p.current_stock) > 0
+        )
+      : [];
 
   return (
     <div className="pb-12">
@@ -120,6 +136,23 @@ export function CatalogPage() {
         </div>
       </div>
 
+      {offers.length > 0 && (
+        <section id="offers" aria-labelledby="offers-title" className="page pt-6">
+          <div className="rounded-card bg-gradient-to-br from-accent-50 to-accent-100/60 p-4 ring-1 ring-accent-200/60 sm:p-5">
+            <h2 id="offers-title" className="flex items-center gap-2 font-display text-2xl font-semibold">
+              <Tag className="h-5 w-5 text-accent-600" aria-hidden /> Today's offers
+            </h2>
+            <ul className="no-scrollbar -mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:gap-4 sm:px-5">
+              {offers.map((p) => (
+                <li key={p.id} className="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23%] xl:w-[19%]">
+                  <ProductCard product={p} inCartQty={qtyByProduct.get(p.id) ?? 0} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       <section className="page pt-6" aria-labelledby="results-title">
         <h2 id="results-title" className="sr-only">Products</h2>
         {!productsQuery.isLoading && (
@@ -132,7 +165,7 @@ export function CatalogPage() {
           <ProductGridSkeleton />
         ) : count > 0 ? (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-            {productsQuery.data!.map((product) => (
+            {products.map((product) => (
               <li key={product.id}>
                 <ProductCard product={product} inCartQty={qtyByProduct.get(product.id) ?? 0} />
               </li>
