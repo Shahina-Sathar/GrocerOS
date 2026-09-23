@@ -1,16 +1,12 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "react-qr-code";
-import {
-  CheckCircle2,
-  ChevronLeft,
-  Clock,
-  Copy,
-  RefreshCw,
-  Smartphone,
-} from "lucide-react";
+import { CheckCircle2, ChevronLeft, Clock, Copy, Hourglass, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { UpiAppPicker } from "../components/UpiAppPicker";
+import { getApiError } from "../services/api";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
@@ -20,13 +16,28 @@ export function OrderPage() {
   const orderId = Number(id);
   const cartToken = useCartStore((s) => s.cartToken);
   const orderToken = useCartStore((s) => s.orderToken);
-  const isDebug = new URLSearchParams(window.location.search).has("debug");
+  const token = orderToken || cartToken || "";
+  const queryClient = useQueryClient();
+
+  const [reference, setReference] = useState("");
+  const [showClaim, setShowClaim] = useState(false);
 
   const { data: order } = useQuery({
     queryKey: ["order", orderId],
-    queryFn: () => storefrontApi.getOrder(orderId, orderToken || cartToken || ""),
-    enabled: Number.isFinite(orderId) && !!(orderToken || cartToken),
+    queryFn: () => storefrontApi.getOrder(orderId, token),
+    enabled: Number.isFinite(orderId) && !!token,
     refetchInterval: 15000,
+  });
+
+  const claim = useMutation({
+    mutationFn: (ref: string) => storefrontApi.claimPayment(orderId, token, ref),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["order", orderId], updated);
+      setShowClaim(false);
+      setReference("");
+      toast.success("Thanks — the store has been notified");
+    },
+    onError: (err) => toast.error(getApiError(err)),
   });
 
   if (!order) {
@@ -41,26 +52,32 @@ export function OrderPage() {
   }
 
   const paid = order.payment_status === "paid";
+  const claimed = order.payment_status === "claimed";
+
   const copyUpi = () => {
     if (!order.upi_id) return;
     navigator.clipboard.writeText(order.upi_id).then(() => toast.success("UPI ID copied"));
   };
 
+  const heading = paid ? "Payment received!" : claimed ? "Thanks — checking now" : "Order placed!";
+
   return (
     <div className="page max-w-xl py-10">
       <div className="animate-fade-in text-center">
-        {paid ? (
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-brand-600">
+        <div
+          className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
+            paid ? "bg-brand-100 text-brand-600" : "bg-amber-100 text-amber-600"
+          }`}
+        >
+          {paid ? (
             <CheckCircle2 className="h-9 w-9" />
-          </div>
-        ) : (
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+          ) : claimed ? (
+            <Hourglass className="h-8 w-8" />
+          ) : (
             <Clock className="h-8 w-8" />
-          </div>
-        )}
-        <h1 className="mt-4 font-display text-3xl font-semibold">
-          {paid ? "Payment received!" : "Order placed!"}
-        </h1>
+          )}
+        </div>
+        <h1 className="mt-4 font-display text-3xl font-semibold">{heading}</h1>
         <p className="mt-1 text-sm text-slate-500">
           Order <span className="font-bold text-slate-700">#{order.order_id}</span>
         </p>
@@ -82,91 +99,122 @@ export function OrderPage() {
             Continue shopping
           </Link>
         </div>
+      ) : claimed ? (
+        <div className="mt-8 animate-fade-in card p-6 text-center">
+          <p className="text-sm text-slate-600">
+            We've told the store you've paid
+            {order.payment_utr && (
+              <>
+                {" "}
+                (reference <span className="font-mono font-semibold">{order.payment_utr}</span>)
+              </>
+            )}
+            . They'll confirm it against their UPI app, and this page updates by itself the moment
+            they do.
+          </p>
+          <Link to="/" className="btn-secondary mt-5">
+            Continue shopping
+          </Link>
+        </div>
       ) : (
         <div className="mt-8 animate-fade-in card p-6">
           <h2 className="text-center text-sm font-bold uppercase tracking-wide text-slate-500">
             Pay with UPI
           </h2>
           <p className="mt-2 text-center text-xs text-slate-500">
-            Scan the QR, tap an app, or pay manually to the UPI ID for{" "}
-            <span className="font-bold text-slate-700">{formatINR(order.total_amount)}</span>. Your
-            order is confirmed once the store receives the payment.
+            Pay{" "}
+            <span className="font-bold text-slate-700">{formatINR(order.total_amount)}</span> — the
+            amount is filled in for you. Your order is confirmed once the store receives it.
           </p>
 
           {order.upi_intent ? (
-            (() => {
-              // Use the generic `upi://pay` link so the phone shows its UPI app
-              // chooser. Links pinned to one app (intent:// with a package,
-              // gpay://, tez://, phonepe://) are rejected for this merchant
-              // VPA ("risky" in GPay, "receiver not accepting" in PhonePe).
-              const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-              return (
-                <div className="mt-5 flex flex-col items-center gap-4">
-                  <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-                    <QRCode value={order.upi_intent} size={176} />
-                  </div>
+            <div className="mt-5 flex flex-col items-center gap-5">
+              <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+                <QRCode value={order.upi_intent} size={176} />
+              </div>
+              <p className="-mt-2 text-xs text-slate-500">Scan with any UPI app</p>
 
-                  {isMobile && (
-                    <a href={order.upi_intent} className="btn-primary w-full">
-                      <Smartphone className="h-4 w-4" /> Pay with UPI app
-                    </a>
-                  )}
+              <UpiAppPicker intent={order.upi_intent} />
 
-                  {order.upi_id && (
-                    <div className="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
-                      <p className="text-center text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Prefer to pay manually?
-                      </p>
-                      <ol className="mt-2 list-inside list-decimal text-left text-sm leading-relaxed text-slate-600">
-                        <li>Tap “Copy UPI ID” below</li>
-                        <li>Open Google Pay / PhonePe / BHIM</li>
-                        <li>Tap “Pay” and paste the UPI ID</li>
-                        <li>
-                          Enter <span className="font-semibold">{formatINR(order.total_amount)}</span>{" "}
-                          and confirm with your PIN
-                        </li>
-                      </ol>
-                      <button type="button" onClick={copyUpi} className="btn-primary mt-3 w-full">
-                        <Copy className="h-4 w-4" /> Copy UPI ID
+              {order.upi_id && (
+                <div className="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                  <p className="text-center text-xs font-bold uppercase tracking-wide text-slate-500">
+                    Prefer to pay manually?
+                  </p>
+                  <ol className="mt-2 list-inside list-decimal text-left text-sm leading-relaxed text-slate-600">
+                    <li>Tap “Copy UPI ID” below</li>
+                    <li>Open Google Pay / PhonePe / BHIM</li>
+                    <li>Tap “Pay” and paste the UPI ID</li>
+                    <li>
+                      Enter <span className="font-semibold">{formatINR(order.total_amount)}</span>{" "}
+                      and confirm with your PIN
+                    </li>
+                  </ol>
+                  <button type="button" onClick={copyUpi} className="btn-secondary mt-3 w-full">
+                    <Copy className="h-4 w-4" /> Copy UPI ID
+                  </button>
+                </div>
+              )}
+
+              {/* Nothing can tell us the money arrived, so the shopper tells us
+                  and the store is alerted to go and check. */}
+              <div className="w-full border-t border-slate-100 pt-5">
+                {showClaim ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const ref = reference.trim();
+                      if (ref.length < 4) {
+                        toast.error("Enter the reference number from your UPI app");
+                        return;
+                      }
+                      claim.mutate(ref);
+                    }}
+                  >
+                    <label htmlFor="upi-ref" className="text-sm font-semibold text-slate-700">
+                      UPI reference number
+                    </label>
+                    <p className="mt-1 text-xs text-slate-500">
+                      In your UPI app, open the payment you just made and copy the reference /
+                      transaction ID (usually 12 digits).
+                    </p>
+                    <input
+                      id="upi-ref"
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="e.g. 418812345678"
+                      className="input-field mt-2 font-mono"
+                    />
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={claim.isPending}
+                        className="btn-primary flex-1"
+                      >
+                        {claim.isPending ? "Sending…" : "Send to store"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowClaim(false)}
+                        className="btn-secondary"
+                      >
+                        Cancel
                       </button>
                     </div>
-                  )}
-
-                  {isDebug && order.upi_id && (
-                    <div className="w-full rounded-xl border border-dashed border-slate-400 bg-slate-50 p-3 text-left text-xs">
-                      <p className="font-bold text-slate-700">Payment diagnostics (temporary)</p>
-                      <p className="mt-1 text-slate-500">
-                        Tap each link, then report which work vs which show “VPA is not available”.
-                        For chooser tests, choose Google Pay.
-                      </p>
-                      <div className="mt-2 flex flex-col gap-1.5">
-                        <a
-                          href={`upi://pay?pa=${order.upi_id}&pn=${encodeURIComponent(order.upi_name || order.upi_id)}&am=1.00&cu=INR`}
-                          className="text-teal-700 underline"
-                        >
-                          1. Minimal ₹1 – generic chooser
-                        </a>
-                        <a
-                          href={`intent://pay?pa=${order.upi_id}&pn=${encodeURIComponent(order.upi_name || order.upi_id)}&am=1.00&cu=INR#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`}
-                          className="text-teal-700 underline"
-                        >
-                          2. Minimal ₹1 – Google Pay (intent)
-                        </a>
-                        <a
-                          href={`intent://pay?pa=${order.upi_id}&pn=${encodeURIComponent(order.upi_name || order.upi_id)}&am=1.00&cu=INR#Intent;scheme=upi;package=com.phonepe.app;end`}
-                          className="text-teal-700 underline"
-                        >
-                          3. Minimal ₹1 – PhonePe (intent)
-                        </a>
-                        <a href={order.upi_intent} className="text-teal-700 underline">
-                          4. Full amount – generic chooser (same as “Other UPI apps”)
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowClaim(true)}
+                    className="btn-primary w-full"
+                  >
+                    I've paid
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <p className="mt-5 rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-800">
               Payment details aren't available right now. Please contact the store to complete your

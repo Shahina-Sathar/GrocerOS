@@ -30,6 +30,10 @@ export interface Sale {
   delivery_distance_km: number | null;
   payment_status: string;
   payment_reference: string | null;
+  /** The UPI reference the customer gave when they said they had paid. */
+  payment_utr: string | null;
+  payment_claimed_at: string | null;
+  paid_at: string | null;
   items: SaleItemData[];
 }
 

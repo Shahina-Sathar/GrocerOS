@@ -18,6 +18,7 @@ from app.schemas.storefront import (
     CartRead,
     CheckoutIn,
     OrderRead,
+    PaymentClaimIn,
     StorefrontCategory,
     StorefrontProduct,
     StorefrontStore,
@@ -173,3 +174,23 @@ async def get_order(
     if sale is None or sale.id != order_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return storefront_service.sale_to_order_payload(store, sale)
+
+
+@router.post("/{slug}/orders/{order_id}/claim-payment", response_model=OrderRead)
+async def claim_payment(
+    slug: str,
+    order_id: int,
+    data: PaymentClaimIn,
+    token: str = Query(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The shopper reporting that they have paid, with their UPI reference.
+
+    Authorised by the same unguessable cart token as `get_order`. This only
+    records the claim and alerts the shop — it never marks the order paid.
+    """
+    store = await _require_store(session, slug)
+    sale = await storefront_service.get_sale_by_cart_token(session, store.id, token)
+    if sale is None or sale.id != order_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await storefront_service.claim_payment(session, store, sale, data.reference)

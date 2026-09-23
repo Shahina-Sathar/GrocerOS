@@ -5,6 +5,7 @@ import { CartPage } from "./pages/CartPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { OrderPage } from "./pages/OrderPage";
+import { PayTestPage } from "./pages/PayTestPage";
 import { ProductPage } from "./pages/ProductPage";
 import { CartDrawer } from "./components/CartDrawer";
 import { Footer } from "./components/Footer";
@@ -85,6 +86,8 @@ export default function App() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order/:id" element={<OrderPage />} />
+          {/* Temporary UPI deep-link diagnostics; not linked from anywhere. */}
+          <Route path="/pay-test" element={<PayTestPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

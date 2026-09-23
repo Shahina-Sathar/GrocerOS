@@ -33,4 +33,14 @@ export const storefrontApi = {
 
   getOrder: (orderId: number, token: string) =>
     api.get<Order>(`/storefront/${STORE_SLUG}/orders/${orderId}`, { params: { token } }).then((r) => r.data),
+
+  /** Tell the store the shopper has paid, with the reference from their UPI app. */
+  claimPayment: (orderId: number, token: string, reference: string) =>
+    api
+      .post<Order>(
+        `/storefront/${STORE_SLUG}/orders/${orderId}/claim-payment`,
+        { reference },
+        { params: { token } }
+      )
+      .then((r) => r.data),
 };

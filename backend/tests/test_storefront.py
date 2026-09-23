@@ -214,3 +214,100 @@ async def test_checkout_creates_web_sale_and_converts_cart():
     created_sale = next(s for s in added_sales if getattr(s, "order_source", None) == "web")
     assert created_sale.total_amount == Decimal("150.00")
     assert created_sale.payment_reference == "tok-abc"
+
+# ── Payment claim ─────────────────────────────────────────────────────────────
+
+
+def _pending_sale(**overrides) -> MagicMock:
+    sale = MagicMock()
+    sale.id = 7
+    sale.total_amount = Decimal("150.00")
+    sale.payment_status = "pending"
+    sale.payment_method = "upi"
+    sale.payment_utr = None
+    sale.payment_claimed_at = None
+    sale.created_at = datetime(2026, 9, 14, 10, 0, 0, tzinfo=UTC)
+    for key, value in overrides.items():
+        setattr(sale, key, value)
+    return sale
+
+
+@pytest.mark.asyncio
+async def test_claim_payment_records_reference_and_moves_to_claimed():
+    store, sale, session = _store(), _pending_sale(), AsyncMock()
+
+    with patch(
+        "app.services.order_notification_service.notify_payment_claimed", new=AsyncMock()
+    ):
+        payload = await storefront_service.claim_payment(session, store, sale, "  418812345678  ")
+
+    # Whitespace trimmed, so the shopkeeper can match it against their UPI app.
+    assert sale.payment_utr == "418812345678"
+    assert sale.payment_status == "claimed"
+    assert sale.payment_claimed_at is not None
+    assert payload["payment_status"] == "claimed"
+    assert payload["payment_utr"] == "418812345678"
+
+
+@pytest.mark.asyncio
+async def test_claim_payment_never_overrides_a_paid_order():
+    """A late claim must not drag a confirmed order backwards."""
+    store = _store()
+    sale = _pending_sale(payment_status="paid", payment_utr="original-ref")
+    session = AsyncMock()
+
+    payload = await storefront_service.claim_payment(session, store, sale, "999999999999")
+
+    assert sale.payment_status == "paid"
+    assert sale.payment_utr == "original-ref"
+    assert payload["payment_status"] == "paid"
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_claim_payment_is_idempotent_on_repeat():
+    """Claiming twice replaces the reference rather than erroring."""
+    store, sale, session = _store(), _pending_sale(), AsyncMock()
+
+    with patch(
+        "app.services.order_notification_service.notify_payment_claimed", new=AsyncMock()
+    ):
+        await storefront_service.claim_payment(session, store, sale, "first-ref")
+        payload = await storefront_service.claim_payment(session, store, sale, "second-ref")
+
+    assert sale.payment_status == "claimed"
+    assert payload["payment_utr"] == "second-ref"
+
+
+# ── Stock held by unpaid orders ───────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_release_stock_returns_each_item_and_marks_released():
+    sale = _pending_sale(store_id=4, order_source="web", stock_released_at=None)
+    item = MagicMock(id=11, product_id=10, quantity=Decimal(2))
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=MagicMock(scalars=lambda: iter([item])))
+
+    with patch("app.services.stock_service.record_stock_movement", new=AsyncMock()) as movement:
+        released = await storefront_service.release_stock_for_sale(session, sale)
+
+    assert released is True
+    assert sale.stock_released_at is not None
+    # Positive quantity: this puts the held stock back.
+    assert movement.await_args.args[4] == Decimal(2)
+
+
+@pytest.mark.asyncio
+async def test_release_stock_is_not_applied_twice():
+    """Double-releasing would invent stock that never existed."""
+    sale = _pending_sale(
+        store_id=4, order_source="web", stock_released_at=datetime(2026, 9, 14, tzinfo=UTC)
+    )
+    session = AsyncMock()
+
+    with patch("app.services.stock_service.record_stock_movement", new=AsyncMock()) as movement:
+        released = await storefront_service.release_stock_for_sale(session, sale)
+
+    assert released is False
+    movement.assert_not_awaited()

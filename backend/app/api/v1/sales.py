@@ -1,7 +1,10 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
+from app.auth.permissions import ensure_not_cashier
 from app.db.session import get_session
 from app.models.user import User, UserRole
 from app.repositories.sale_repository import (
@@ -13,6 +16,7 @@ from app.repositories.sale_repository import (
 from app.schemas.sale import PaymentStatusUpdate, SaleCreate, SaleRead, SaleReturnCreate
 from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
 from app.services.sale_service import create_sale, return_sale_items
+from app.services.storefront_service import release_expired_unpaid_orders, release_stock_for_sale
 
 router = APIRouter()
 
@@ -25,6 +29,9 @@ async def read_sales(
     current_user: User = Depends(get_current_user),
 ):
     """List sales for the current store, most recent first."""
+    # No scheduler runs in this deployment, so the stock held by web orders
+    # nobody ever paid for is swept here, where the shopkeeper looks anyway.
+    await release_expired_unpaid_orders(session, current_user.store_id)
     return await list_sales(session, current_user.store_id, limit=limit, offset=offset)
 
 
@@ -86,12 +93,25 @@ async def update_payment_status(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """Update payment status (e.g. mark a manual-UPI web order paid)."""
+    """Update payment status (e.g. mark a manual-UPI web order paid).
+
+    Declaring money received is a financial decision, so it is closed to
+    cashiers like the other owner/manager actions.
+    """
+    ensure_not_cashier(current_user)
     sale = await update_sale_payment_status(
         session, current_user.store_id, sale_id, data.payment_status, current_user.id,
     )
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
+
+    if data.payment_status == "paid" and sale.paid_at is None:
+        sale.paid_at = datetime.now(UTC)
+    elif data.payment_status in ("failed", "refunded"):
+        # The order is not going to be paid, so give back the stock checkout
+        # held for it rather than leaving it stranded.
+        await release_stock_for_sale(session, sale)
+
     await session.commit()
     await session.refresh(sale)
     return sale

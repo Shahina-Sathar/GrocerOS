@@ -712,7 +712,8 @@ export function BillingPage() {
             <h2 className="text-base font-semibold">Web Storefront Orders</h2>
             <p className="text-xs text-slate-500">
               UPI orders placed from the online storefront. Verify payment in your UPI app, then mark
-              the order as paid.
+              the order as paid. Orders where the customer has told us they paid show their UPI
+              reference — match it against your app before confirming.
             </p>
           </div>
           {isLoadingWeb ? (
@@ -724,6 +725,7 @@ export function BillingPage() {
               {webOrders.map((order) => {
                 const paymentColor: Record<string, "danger" | "warn" | "default" | "success"> = {
                   pending: "warn",
+                  claimed: "warn",
                   paid: "success",
                   failed: "danger",
                   refunded: "default",
@@ -752,6 +754,13 @@ export function BillingPage() {
                         )}
                         {order.notes && (
                           <p className="mt-1 text-xs text-slate-400">📝 {order.notes}</p>
+                        )}
+                        {order.payment_utr && (
+                          <p className="mt-1 text-xs font-medium text-amber-700">
+                            💰 Customer says they paid · UPI ref{" "}
+                            <span className="font-mono">{order.payment_utr}</span> — check this in
+                            your UPI app before marking paid
+                          </p>
                         )}
                       </div>
                       <div className="shrink-0 text-right">

@@ -57,14 +57,19 @@ export interface Cart {
   totals: { subtotal: number; item_count: number };
 }
 
+/** pending -> claimed (shopper says they paid) -> paid | failed | refunded. */
+export type PaymentStatus = "pending" | "claimed" | "paid" | "failed" | "refunded";
+
 export interface Order {
   order_id: number;
   total_amount: number;
-  payment_status: string;
+  payment_status: PaymentStatus | string;
   payment_method: string;
   upi_intent: string;
   upi_id: string;
   upi_name: string | null;
+  /** The UPI reference the shopper gave us, once they have claimed payment. */
+  payment_utr: string | null;
   note: string;
   created_at: string;
 }

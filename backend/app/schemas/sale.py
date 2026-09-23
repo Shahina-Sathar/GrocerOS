@@ -1,9 +1,14 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import Field
 
 from app.schemas.common import BaseSchema
+
+# The payment states a web order moves through. "claimed" means the shopper has
+# told us they paid and given a reference; only the shopkeeper sets "paid".
+PaymentStatus = Literal["pending", "claimed", "paid", "failed", "refunded"]
 
 
 class SaleItemCreate(BaseSchema):
@@ -33,7 +38,10 @@ class SaleItemRead(BaseSchema):
 
 
 class PaymentStatusUpdate(BaseSchema):
-    payment_status: str = Field(min_length=1, max_length=20)
+    # Constrained, not a free string: the storefront decides "is it paid?" with
+    # an exact `payment_status === "paid"` comparison, so a typo here would
+    # strand an order in a state nothing will ever match.
+    payment_status: PaymentStatus
 
 
 class SaleRead(BaseSchema):
@@ -56,6 +64,9 @@ class SaleRead(BaseSchema):
     delivery_distance_km: Decimal | None = None
     payment_status: str = "pending"
     payment_reference: str | None = None
+    payment_utr: str | None = None
+    payment_claimed_at: datetime | None = None
+    paid_at: datetime | None = None
     items: list[SaleItemRead]
 
 

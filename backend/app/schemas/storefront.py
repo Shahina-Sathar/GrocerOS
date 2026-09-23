@@ -92,6 +92,16 @@ class CheckoutIn(BaseSchema):
     notes: str | None = Field(default=None, max_length=500)
 
 
+class PaymentClaimIn(BaseSchema):
+    """The shopper telling us they have paid, with the reference from their app.
+
+    This is evidence for the shopkeeper to match against, never proof: without
+    a payment gateway nothing here can confirm money actually moved.
+    """
+
+    reference: str = Field(min_length=4, max_length=64)
+
+
 class OrderRead(BaseSchema):
     order_id: int
     total_amount: Decimal
@@ -100,5 +110,6 @@ class OrderRead(BaseSchema):
     upi_intent: str
     upi_id: str
     upi_name: str | None = None
+    payment_utr: str | None = None
     note: str
     created_at: datetime

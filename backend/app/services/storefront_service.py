@@ -33,6 +33,12 @@ CART_TTL_HOURS = 24 * 7  # abandoned carts are considered stale after a week
 WEB_ORDER_SOURCE = "web"
 UPI_PAYMENT_METHOD = "upi"
 PAYMENT_STATUS_PENDING = "pending"
+PAYMENT_STATUS_CLAIMED = "claimed"
+PAYMENT_STATUS_PAID = "paid"
+PAYMENT_STATUS_FAILED = "failed"
+# Checkout holds stock so two shoppers cannot buy the last item. If nobody ever
+# pays, the hold is returned after this long rather than leaking the stock.
+UNPAID_ORDER_TTL_MINUTES = 120
 
 
 # ── Store resolution ──────────────────────────────────────────────────────────
@@ -367,6 +373,7 @@ def sale_to_order_payload(store: Store, sale: Sale) -> dict:
         "upi_intent": build_upi_intent(store, sale.total_amount, sale.id),
         "upi_id": store.upi_id or "",
         "upi_name": store.upi_name,
+        "payment_utr": sale.payment_utr,
         "note": f"Order #{sale.id}",
         "created_at": sale.created_at,
     }
@@ -474,6 +481,11 @@ async def checkout(
     await session.commit()
     await session.refresh(sale)
 
+    # Best-effort: the shopkeeper has no other way of knowing an order arrived.
+    from app.services.order_notification_service import notify_new_web_order
+
+    await notify_new_web_order(session, store, sale)
+
     return sale_to_order_payload(store, sale)
 
 
@@ -496,3 +508,98 @@ async def record_stock_movement_for_sale(
         reason=f"Web order #{sale_id}",
         commit=False,
     )
+
+
+# ── Payment claim ─────────────────────────────────────────────────────────────
+
+
+async def claim_payment(
+    session: AsyncSession,
+    store: Store,
+    sale: Sale,
+    reference: str,
+) -> dict:
+    """Record that the shopper says they have paid, with their UPI reference.
+
+    This never marks the order paid — only the shopkeeper does that, after
+    seeing the money. All this buys us is that the shop is told to go and look,
+    and has a reference to match the payment against.
+
+    Idempotent: claiming again just replaces the reference, and a claim on an
+    already-paid order is ignored rather than dragging it backwards.
+    """
+    if sale.payment_status in (PAYMENT_STATUS_PAID, "refunded"):
+        return sale_to_order_payload(store, sale)
+
+    sale.payment_utr = reference.strip()
+    sale.payment_claimed_at = datetime.now(UTC)
+    if sale.payment_status == PAYMENT_STATUS_PENDING:
+        sale.payment_status = PAYMENT_STATUS_CLAIMED
+    await session.commit()
+    await session.refresh(sale)
+
+    from app.services.order_notification_service import notify_payment_claimed
+
+    await notify_payment_claimed(session, store, sale)
+
+    return sale_to_order_payload(store, sale)
+
+
+# ── Stock release for orders that were never paid ─────────────────────────────
+
+
+async def release_stock_for_sale(session: AsyncSession, sale: Sale) -> bool:
+    """Return the stock a web order is holding. Safe to call more than once.
+
+    Checkout decrements stock so concurrent shoppers cannot oversell the last
+    item. That decrement is a *hold*: if the order is abandoned or marked
+    failed, this puts the stock back, which is what stops unpaid orders quietly
+    eating inventory.
+    """
+    if sale.stock_released_at is not None or sale.order_source != WEB_ORDER_SOURCE:
+        return False
+
+    from app.services.stock_service import record_stock_movement
+
+    result = await session.execute(select(SaleItem).where(SaleItem.sale_id == sale.id))
+    for si in result.scalars():
+        await record_stock_movement(
+            session,
+            sale.store_id,
+            si.product_id,
+            InventoryTransactionType.RETURN,
+            si.quantity,
+            source_type="sale_item",
+            source_id=si.id,
+            reason=f"Unpaid web order #{sale.id} released",
+            commit=False,
+        )
+    sale.stock_released_at = datetime.now(UTC)
+    logger.info("Released held stock for unpaid web order %s", sale.id)
+    return True
+
+
+async def release_expired_unpaid_orders(session: AsyncSession, store_id: int) -> int:
+    """Return stock held by web orders nobody ever paid for.
+
+    There is no scheduler in this deployment, so this is swept lazily whenever
+    the shopkeeper lists web orders. Orders the shopper has claimed to have paid
+    are left alone — the shopkeeper still has to look at those.
+    """
+    cutoff = datetime.now(UTC) - timedelta(minutes=UNPAID_ORDER_TTL_MINUTES)
+    result = await session.execute(
+        select(Sale).where(
+            Sale.store_id == store_id,
+            Sale.order_source == WEB_ORDER_SOURCE,
+            Sale.payment_status == PAYMENT_STATUS_PENDING,
+            Sale.stock_released_at.is_(None),
+            Sale.created_at < cutoff,
+        )
+    )
+    released = 0
+    for sale in result.scalars():
+        if await release_stock_for_sale(session, sale):
+            released += 1
+    if released:
+        await session.commit()
+    return released
