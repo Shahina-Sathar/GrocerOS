@@ -3,6 +3,8 @@
 # Database: Supabase (managed PostgreSQL via pooler)
 # Backend:  1 uvicorn worker, health checks, non-root user
 # Frontend: Nginx (static build, port 80)
+# The customer shop is NOT here: it is a Cloudflare Worker
+# (storefront/wrangler.jsonc, cart.greenland.millx.in) and never touches this VM.
 # ───────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -38,20 +40,6 @@ services:
     restart: always
     ports:
       - "127.0.0.1:8080:80"
-    networks:
-      - internal
-    depends_on:
-      - backend
-
-  # ─── Customer Storefront (greenland.millx.in) ──────────────────────────────
-  storefront:
-    image: ghcr.io/shahina-sathar/groceros/groceros-storefront:latest
-    build:
-      context: ./storefront
-      dockerfile: Dockerfile.prod
-    restart: always
-    ports:
-      - "127.0.0.1:8081:80"
     networks:
       - internal
     depends_on:

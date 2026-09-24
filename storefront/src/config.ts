@@ -8,8 +8,6 @@
  *   and the first `.find()` on it blanks the whole app. That is exactly how this
  *   default came to be hardcoded: it used to live only in a build-time env var
  *   that no machine but one had set, and a rebuild silently dropped it.
- * - **Docker image** (`Dockerfile.prod`): its own nginx proxies `/api/`, so
- *   either value works; it gets the absolute one too.
  *
  * `VITE_API_BASE_URL` still overrides, for anyone self-hosting. The URL is
  * public — it is in every network request the shop makes — so it is not a secret
