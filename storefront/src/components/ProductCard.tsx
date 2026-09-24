@@ -1,22 +1,40 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 
-import type { Product } from "../types";
 import { getApiError } from "../services/api";
 import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
+import { defaultVariant, variantImage, type ProductGroup } from "../utils/variants";
 import { ProductImage } from "./ProductImage";
 import { QuantityStepper } from "./QuantityStepper";
+import { VariantSelector } from "./VariantSelector";
 
 interface ProductCardProps {
-  product: Product;
-  inCartQty: number;
+  /** One shopper-facing product. Ungrouped products arrive as a group of one. */
+  group: ProductGroup;
+  /** Cart quantities by product id, so each size shows its own count. */
+  qtyByProduct: Map<number, number>;
 }
 
-export function ProductCard({ product, inCartQty }: ProductCardProps) {
+export function ProductCard({ group, qtyByProduct }: ProductCardProps) {
   const addItem = useCartStore((s) => s.addItem);
   const setProductQty = useCartStore((s) => s.setProductQty);
+
+  const [selected, setSelected] = useState(() => defaultVariant(group));
+
+  // The catalogue refetches on search and category changes, so the group's
+  // sizes (and their stock) can be replaced under us. Re-pick if the selected
+  // size is no longer among them.
+  useEffect(() => {
+    if (!group.variants.some((v) => v.id === selected.id)) {
+      setSelected(defaultVariant(group));
+    }
+  }, [group, selected.id]);
+
+  const product = group.variants.find((v) => v.id === selected.id) ?? selected;
+  const inCartQty = qtyByProduct.get(product.id) ?? 0;
 
   const stock = Number(product.current_stock);
   const outOfStock = stock <= 0;
@@ -48,11 +66,11 @@ export function ProductCard({ product, inCartQty }: ProductCardProps) {
       <Link
         to={`/products/${product.id}`}
         className="relative block overflow-hidden bg-gradient-to-b from-brand-50/70 to-white"
-        aria-label={product.name}
+        aria-label={group.title}
       >
         <ProductImage
-          src={product.image_url}
-          alt={product.name}
+          src={variantImage(group, product)}
+          alt={group.title}
           fit="cover"
           className="aspect-square w-full transition duration-500 group-hover:scale-105"
         />
@@ -76,13 +94,31 @@ export function ProductCard({ product, inCartQty }: ProductCardProps) {
         </p>
         <h3 className="line-clamp-2 min-h-[2.5rem] font-sans text-sm font-semibold leading-snug text-ink">
           <Link to={`/products/${product.id}`} className="transition hover:text-brand-700">
-            {product.name}
+            {group.title}
           </Link>
         </h3>
+        {/* The unit is redundant once a size is on the button — "Gram" above a
+            row reading 50g/100g/200g just adds noise. The low-stock warning is
+            about the chosen size, so it stays either way. */}
         <p className="text-xs text-slate-500">
-          {product.unit_name || "unit"}
-          {lowStock && <span className="ml-1.5 font-semibold text-accent-700">· Only {stock} left</span>}
+          {group.isGrouped ? "" : product.unit_name || "unit"}
+          {lowStock && (
+            <span className={`font-semibold text-accent-700 ${group.isGrouped ? "" : "ml-1.5"}`}>
+              {group.isGrouped ? "" : "· "}Only {stock} left
+            </span>
+          )}
         </p>
+
+        {group.isGrouped && (
+          <div className="pt-1.5">
+            <VariantSelector
+              variants={group.variants}
+              selected={product}
+              onSelect={setSelected}
+              label={group.title}
+            />
+          </div>
+        )}
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-2">
           <div className="flex flex-col leading-none">

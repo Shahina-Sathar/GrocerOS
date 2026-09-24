@@ -12,6 +12,8 @@ interface EditProductModalProps {
   product: Product;
   categories: Category[];
   units: Unit[];
+  /** Group names already in use, offered as suggestions to avoid typos. */
+  existingGroups: string[];
   onSubmit: (productId: number, form: ProductFormData, currentStock: number) => Promise<void>;
 }
 
@@ -21,6 +23,7 @@ export function EditProductModal({
   product,
   categories,
   units,
+  existingGroups,
   onSubmit,
 }: EditProductModalProps) {
   const [form, setForm] = useState<ProductFormData | null>(null);
@@ -40,6 +43,8 @@ export function EditProductModal({
         lowStockThreshold: product.lowStockThreshold.toString(),
         purchasePrice: product.purchasePrice.toString(),
         sellingPrice: product.sellingPrice.toString(),
+        variantGroup: product.variantGroup ?? "",
+        variantLabel: product.variantLabel ?? "",
       });
       setError("");
       setIsSubmitting(false);
@@ -155,6 +160,36 @@ export function EditProductModal({
             onChange={(e) => update({ sellingPrice: e.target.value })}
           />
         </div>
+
+        {/* Sizes of one shopper-facing product — see ProductForm for why both
+            fields are needed and why the group name is suggested, not typed. */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Input
+              label="Groups with (optional)"
+              list="edit-variant-group-names"
+              value={form.variantGroup}
+              onChange={(e) => update({ variantGroup: e.target.value })}
+              placeholder="e.g. Milma Ghee"
+            />
+            <datalist id="edit-variant-group-names">
+              {existingGroups.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          </div>
+          <Input
+            label="Size label"
+            value={form.variantLabel}
+            onChange={(e) => update({ variantLabel: e.target.value })}
+            placeholder="e.g. 200g"
+          />
+        </div>
+        {form.variantGroup.trim() !== "" && form.variantLabel.trim() === "" && (
+          <p className="-mt-1 text-xs text-amber-700">
+            Add a size label too — a group needs both, so this stays its own product until you do.
+          </p>
+        )}
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={onClose}>

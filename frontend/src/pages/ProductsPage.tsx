@@ -18,6 +18,8 @@ const EMPTY_FORM: ProductFormData = {
   lowStockThreshold: "5",
   purchasePrice: "0",
   sellingPrice: "0",
+  variantGroup: "",
+  variantLabel: "",
 };
 
 export function ProductsPage() {
@@ -28,6 +30,9 @@ export function ProductsPage() {
   const debouncedQuery = useDebounce(query, 250);
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [form, setForm] = useState<ProductFormData>(EMPTY_FORM);
+  const existingGroups = [
+    ...new Set(products.map((p) => p.variantGroup).filter((g): g is string => !!g)),
+  ].sort();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -127,6 +132,7 @@ export function ProductsPage() {
                 categories={categories}
                 units={units}
                 isSubmitting={isSubmitting}
+                existingGroups={existingGroups}
                 onChange={setForm}
                 onSubmit={handleAddProduct}
               />
@@ -156,6 +162,7 @@ export function ProductsPage() {
               categories={categories}
               units={units}
               isSubmitting={isSubmitting}
+              existingGroups={existingGroups}
               onChange={setForm}
               onSubmit={handleAddProduct}
             />
@@ -235,6 +242,7 @@ export function ProductsPage() {
           product={editProduct}
           categories={categories}
           units={units}
+          existingGroups={existingGroups}
           onSubmit={handleEditSubmit}
         />
       )}

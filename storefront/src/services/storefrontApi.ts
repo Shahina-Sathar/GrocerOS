@@ -8,7 +8,7 @@ export const storefrontApi = {
   getCategories: () =>
     api.get<Category[]>(`/storefront/${STORE_SLUG}/categories`).then((r) => r.data),
 
-  getProducts: (params?: { category_id?: number; search?: string }) =>
+  getProducts: (params?: { category_id?: number; search?: string; variant_group?: string }) =>
     api.get<Product[]>(`/storefront/${STORE_SLUG}/products`, { params }).then((r) => r.data),
 
   getProduct: (id: number) =>

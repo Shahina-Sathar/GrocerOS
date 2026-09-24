@@ -100,6 +100,7 @@ async def list_products(
     store_id: int,
     category_id: int | None = None,
     search: str | None = None,
+    variant_group: str | None = None,
 ) -> list[Product]:
     query = (
         select(Product)
@@ -114,6 +115,9 @@ async def list_products(
         query = query.where(Product.category_id == category_id)
     if search:
         query = query.where(Product.name.ilike(f"%{search.strip()}%"))
+    if variant_group:
+        # Used by the product page to fetch the other sizes of what it shows.
+        query = query.where(Product.variant_group == variant_group)
     result = await session.execute(query.order_by(Product.name))
     return list(result.scalars().all())
 
@@ -163,6 +167,10 @@ def to_product_dict(product: Product) -> dict:
         "clearance_price": product.clearance_price,
         "clearance_discount_percent": product.clearance_discount_percent,
         "clearance_description": product.clearance_description,
+        # Only a fully-filled pair groups. A product with a group but no size
+        # label would render as a nameless button, so it stays standalone.
+        "variant_group": product.variant_group if product.variant_label else None,
+        "variant_label": product.variant_label if product.variant_group else None,
     }
 
 

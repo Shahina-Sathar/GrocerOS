@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { ArrowLeft, Leaf, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
@@ -7,22 +7,35 @@ import { ArrowLeft, Leaf, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { ProductImage } from "../components/ProductImage";
 import { QuantityStepper } from "../components/QuantityStepper";
 import { StockBadge } from "../components/StockBadge";
+import { VariantSelector } from "../components/VariantSelector";
 import { getApiError } from "../services/api";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
+import { groupVariants } from "../utils/variants";
 
 export function ProductPage() {
   const { id } = useParams<{ id: string }>();
   const productId = Number(id);
   const addItem = useCartStore((s) => s.addItem);
   const items = useCartStore((s) => s.items);
+  const navigate = useNavigate();
 
   const { data: product, isLoading, isError } = useQuery({
     queryKey: ["product", productId],
     queryFn: () => storefrontApi.getProduct(productId),
     enabled: Number.isFinite(productId),
   });
+
+  // The other sizes of this product, so a shopper who arrived on a deep link
+  // can switch without going back to the shop.
+  const groupName = product?.variant_group ?? null;
+  const { data: siblings } = useQuery({
+    queryKey: ["variant-group", groupName],
+    queryFn: () => storefrontApi.getProducts({ variant_group: groupName! }),
+    enabled: !!groupName,
+  });
+  const group = groupVariants(siblings ?? [])[0];
 
   const inCart = items.find((i) => i.product_id === productId);
   const step = product?.allows_decimal ? 0.5 : 1;
@@ -82,8 +95,23 @@ export function ProductPage() {
             {product.category_name}
           </div>
           <h1 className="mt-2 font-display text-3xl font-semibold leading-tight sm:text-4xl">
-            {product.name}
+            {groupName ?? product.name}
           </h1>
+
+          {group?.isGrouped && (
+            <div className="mt-4">
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Size</p>
+              {/* Each size is its own product page, so switching navigates.
+                  Replacing the entry keeps Back going to the shop rather than
+                  walking through every size the shopper tried. */}
+              <VariantSelector
+                variants={group.variants}
+                selected={product}
+                onSelect={(v) => navigate(`/products/${v.id}`, { replace: true })}
+                label={groupName ?? product.name}
+              />
+            </div>
+          )}
 
           <div className="mt-3 flex items-center gap-2">
             <StockBadge stock={product.current_stock} />

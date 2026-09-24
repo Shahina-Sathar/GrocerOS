@@ -55,11 +55,12 @@ async def get_products(
     slug: str,
     category_id: int | None = Query(default=None),
     search: str | None = Query(default=None, min_length=1),
+    variant_group: str | None = Query(default=None, min_length=1, max_length=80),
     session: AsyncSession = Depends(get_session),
 ) -> list:
     store = await _require_store(session, slug)
     products = await storefront_service.list_products(
-        session, store.id, category_id=category_id, search=search
+        session, store.id, category_id=category_id, search=search, variant_group=variant_group
     )
     return [storefront_service.to_product_dict(p) for p in products]
 

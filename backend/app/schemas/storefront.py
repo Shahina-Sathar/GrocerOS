@@ -46,6 +46,10 @@ class StorefrontProduct(BaseSchema):
     clearance_price: Decimal | None = None
     clearance_discount_percent: Decimal | None = None
     clearance_description: str | None = None
+    # Set together, or not at all: this product is one size of `variant_group`,
+    # shown on its button as `variant_label`.
+    variant_group: str | None = None
+    variant_label: str | None = None
 
 
 class CartCreate(BaseSchema):

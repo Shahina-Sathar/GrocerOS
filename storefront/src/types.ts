@@ -35,6 +35,9 @@ export interface Product {
   clearance_price: number | null;
   clearance_discount_percent: number | null;
   clearance_description: string | null;
+  /** Set together: this product is one size of `variant_group`, labelled `variant_label`. */
+  variant_group: string | null;
+  variant_label: string | null;
 }
 
 export interface CartItem {

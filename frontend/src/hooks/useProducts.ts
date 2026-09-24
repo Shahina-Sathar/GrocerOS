@@ -54,6 +54,8 @@ function mapProducts(
     clearanceImageUrl: p.clearance_image_url ?? null,
     clearanceDescription: p.clearance_description ?? null,
     syncedToWhatsapp: p.synced_to_whatsapp ?? false,
+    variantGroup: p.variant_group ?? null,
+    variantLabel: p.variant_label ?? null,
   }));
 }
 
@@ -106,6 +108,8 @@ export function useWorkspace(): WorkspaceState & ProductActions {
         selling_price: Number(form.sellingPrice).toFixed(2),
         low_stock_threshold: Number(form.lowStockThreshold).toFixed(3),
         opening_stock: Number(form.stock).toFixed(3),
+        variant_group: form.variantGroup.trim() || null,
+        variant_label: form.variantLabel.trim() || null,
       });
 
       await loadWorkspace();
@@ -128,6 +132,8 @@ export function useWorkspace(): WorkspaceState & ProductActions {
         purchase_price: Number(form.purchasePrice).toFixed(2),
         selling_price: Number(form.sellingPrice).toFixed(2),
         low_stock_threshold: Number(form.lowStockThreshold).toFixed(3),
+        variant_group: form.variantGroup.trim() || null,
+        variant_label: form.variantLabel.trim() || null,
       });
 
       // Stock is changed through the audited adjustment endpoint (delta based).

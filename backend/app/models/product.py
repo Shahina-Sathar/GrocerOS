@@ -45,6 +45,23 @@ class Product(TimestampMixin, Base):
     clearance_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     clearance_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Sizes of one shopper-facing product. `variant_group` is the name the shop
+    # shows ("Milma Ghee"); `variant_label` is the size on the button ("200g").
+    # Both must be set for a product to join a group — half-filled rows stay
+    # standalone rather than forming a nameless group.
+    #
+    # Deliberately a free-text name rather than a groups table: the catalogue is
+    # small, this needs no second screen to manage, and the admin form offers the
+    # existing names so a typo cannot quietly split a group. Grouping is never
+    # inferred from the product name — the names are too inconsistent for that
+    # ("Milmaghee 100g" alongside "Milma ghee 50g"), and inferring would silently
+    # regroup the shop every time somebody fixed a spelling.
+    # Indexed with store_id as ix_products_store_variant_group (see migration
+    # 58cff44a3268) — every storefront listing groups within a single store.
+    variant_group: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    variant_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
     synced_to_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     whatsapp_retailer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 

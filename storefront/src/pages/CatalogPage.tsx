@@ -10,6 +10,7 @@ import { ProductGridSkeleton } from "../components/ProductGridSkeleton";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
 import { hasOwnPhoto } from "../utils/format";
+import { groupVariants } from "../utils/variants";
 
 export function CatalogPage() {
   const items = useCartStore((s) => s.items);
@@ -67,7 +68,11 @@ export function CatalogPage() {
         (a, b) => Number(hasOwnPhoto(b.image_url)) - Number(hasOwnPhoto(a.image_url))
       )
     : productsQuery.data ?? [];
-  const count = products.length;
+  // One card per shopper-facing product: sizes of the same thing collapse into
+  // a single card with a size to pick. Grouping happens after the photo sort so
+  // a group keeps the position of whichever size came first.
+  const groups = groupVariants(products);
+  const count = groups.length;
   // Clearance items get their own strip on the unfiltered shop view.
   const offers =
     unfiltered
@@ -145,7 +150,10 @@ export function CatalogPage() {
             <ul className="no-scrollbar -mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:gap-4 sm:px-5">
               {offers.map((p) => (
                 <li key={p.id} className="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23%] xl:w-[19%]">
-                  <ProductCard product={p} inCartQty={qtyByProduct.get(p.id) ?? 0} />
+                  <ProductCard
+                    group={{ key: `p${p.id}`, title: p.name, variants: [p], isGrouped: false }}
+                    qtyByProduct={qtyByProduct}
+                  />
                 </li>
               ))}
             </ul>
@@ -165,9 +173,9 @@ export function CatalogPage() {
           <ProductGridSkeleton />
         ) : count > 0 ? (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-            {products.map((product) => (
-              <li key={product.id}>
-                <ProductCard product={product} inCartQty={qtyByProduct.get(product.id) ?? 0} />
+            {groups.map((group) => (
+              <li key={group.key}>
+                <ProductCard group={group} qtyByProduct={qtyByProduct} />
               </li>
             ))}
           </ul>

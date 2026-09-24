@@ -9,6 +9,8 @@ interface ProductFormProps {
   categories: Category[];
   units: Unit[];
   isSubmitting: boolean;
+  /** Group names already in use, offered as suggestions to avoid typos. */
+  existingGroups: string[];
   onChange: (form: ProductFormData) => void;
   onSubmit: () => void;
 }
@@ -18,6 +20,7 @@ export function ProductForm({
   categories,
   units,
   isSubmitting,
+  existingGroups,
   onChange,
   onSubmit,
 }: ProductFormProps) {
@@ -126,6 +129,39 @@ export function ProductForm({
             onChange={(e) => update({ sellingPrice: e.target.value })}
           />
         </div>
+
+        {/* Sizes of one shopper-facing product. The shop lists each size as its
+            own product (right for stock and billing), but a shopper wants to see
+            "Milma Ghee" once and pick a size. Filling both fields does that.
+            The datalist offers groups already in use, because a typo here would
+            quietly split a group into two cards. */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Input
+              label="Groups with (optional)"
+              list="variant-group-names"
+              value={form.variantGroup}
+              onChange={(e) => update({ variantGroup: e.target.value })}
+              placeholder="e.g. Milma Ghee"
+            />
+            <datalist id="variant-group-names">
+              {existingGroups.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          </div>
+          <Input
+            label="Size label"
+            value={form.variantLabel}
+            onChange={(e) => update({ variantLabel: e.target.value })}
+            placeholder="e.g. 200g"
+          />
+        </div>
+        {form.variantGroup.trim() !== "" && form.variantLabel.trim() === "" && (
+          <p className="-mt-1 text-xs text-amber-700">
+            Add a size label too — a group needs both, so this stays its own product until you do.
+          </p>
+        )}
 
         <Button
           type="submit"

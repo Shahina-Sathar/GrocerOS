@@ -20,6 +20,9 @@ export interface ApiProduct {
   clearance_image_url?: string | null;
   clearance_description?: string | null;
   synced_to_whatsapp?: boolean;
+  /** Set together: this product is one size of `variant_group`, labelled `variant_label`. */
+  variant_group?: string | null;
+  variant_label?: string | null;
 }
 
 export interface Product {
@@ -43,6 +46,8 @@ export interface Product {
   clearanceImageUrl?: string | null;
   clearanceDescription?: string | null;
   syncedToWhatsapp?: boolean;
+  variantGroup?: string | null;
+  variantLabel?: string | null;
 }
 
 export interface ProductFormData {
@@ -56,6 +61,8 @@ export interface ProductFormData {
   lowStockThreshold: string;
   purchasePrice: string;
   sellingPrice: string;
+  variantGroup: string;
+  variantLabel: string;
 }
 
 export interface ProductCreate {
@@ -69,6 +76,8 @@ export interface ProductCreate {
   selling_price: string;
   low_stock_threshold: string;
   opening_stock: string;
+  variant_group?: string | null;
+  variant_label?: string | null;
 }
 
 export interface ProductUpdate {
@@ -82,6 +91,8 @@ export interface ProductUpdate {
   selling_price?: string;
   low_stock_threshold?: string;
   is_active?: boolean;
+  variant_group?: string | null;
+  variant_label?: string | null;
 }
 
 export interface StockAdjustment {

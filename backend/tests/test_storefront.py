@@ -123,6 +123,61 @@ def test_to_product_dict_clearance_image_fallback():
     assert data["clearance_price"] == Decimal("20.00")
 
 
+# ── Variant groups ────────────────────────────────────────────────────────────
+
+
+def _variant_product(group, label) -> MagicMock:
+    product = MagicMock()
+    product.id = 1
+    product.name = "Milmaghee 200g"
+    product.category_id = 2
+    product.category = MagicMock(name_="x")
+    product.category.name = "Dairy Products"
+    product.unit = MagicMock(name="Piece", symbol="pcs", allows_decimal=False)
+    product.selling_price = Decimal("157.00")
+    product.image_url = None
+    product.clearance_image_url = None
+    product.inventory = MagicMock(current_stock=Decimal(4))
+    product.is_clearance = False
+    product.clearance_price = None
+    product.clearance_discount_percent = None
+    product.clearance_description = None
+    product.variant_group = group
+    product.variant_label = label
+    return product
+
+
+def test_to_product_dict_carries_a_complete_variant_pair():
+    data = storefront_service.to_product_dict(_variant_product("Milma Ghee", "200g"))
+    assert data["variant_group"] == "Milma Ghee"
+    assert data["variant_label"] == "200g"
+
+
+@pytest.mark.parametrize(
+    ("group", "label"),
+    [("Milma Ghee", None), (None, "200g")],
+)
+def test_to_product_dict_drops_a_half_filled_variant_pair(group, label):
+    """Half a pair cannot group: a group with no size label would render as a
+    button with nothing written on it, and a label with no group has nothing to
+    join. Either way the product stays standalone."""
+    data = storefront_service.to_product_dict(_variant_product(group, label))
+    assert data["variant_group"] is None
+    assert data["variant_label"] is None
+
+
+@pytest.mark.asyncio
+async def test_list_products_filters_by_variant_group():
+    """The product page fetches a product's other sizes through this filter."""
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=MagicMock(scalars=lambda: MagicMock(all=lambda: [])))
+
+    await storefront_service.list_products(session, 4, variant_group="Milma Ghee")
+
+    compiled = str(session.execute.await_args.args[0])
+    assert "variant_group" in compiled
+
+
 # ── Checkout ──────────────────────────────────────────────────────────────────
 
 
