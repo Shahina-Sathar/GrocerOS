@@ -1,5 +1,8 @@
-const cacheName = "groceros-pwa-v1";
-const apiCacheName = "groceros-api-v1";
+// Bumping these names makes `activate` delete every older cache — including
+// v1's, which had stored API responses as if they were static files (see
+// isStatic below).
+const cacheName = "groceros-pwa-v2";
+const apiCacheName = "groceros-api-v2";
 const appShell = [
   "/",
   "/index.html",
@@ -34,21 +37,32 @@ self.addEventListener("activate", (event) => {
 // ─── Fetch ────────────────────────────────────────────────────────────────────
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  // Only GETs can be cached; let everything else go straight to the network.
+  if (request.method !== "GET") return;
+
   const url = new URL(request.url);
 
-  // Cache-first for app shell (static assets)
-  if (isAppShell(url)) {
-    event.respondWith(cacheFirst(request));
-    return;
-  }
-
-  // Network-first for API calls (try server, fallback to cache if offline)
+  // API first, so no other rule can catch it. Always the live server; the
+  // cached copy is only for when the device is offline.
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(networkFirst(request, apiCacheName));
     return;
   }
 
-  // For all other requests (fonts, images, etc.), try cache first
+  // The page itself: network-first, so a new deploy is picked up on the next
+  // load instead of the old index.html being served from cache forever.
+  if (request.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
+    event.respondWith(networkFirst(request, cacheName, "/index.html"));
+    return;
+  }
+
+  // Content-hashed build files and icons never change under the same name,
+  // so the cache is always right.
+  if (isStatic(url)) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+
   event.respondWith(networkFirst(request, cacheName));
 });
 
@@ -69,17 +83,21 @@ async function cacheFirst(request) {
   }
 }
 
-async function networkFirst(request, cacheName) {
+async function networkFirst(request, store, offlineFallback) {
   try {
     const response = await fetch(request);
     if (response.ok) {
-      const cache = await caches.open(cacheName);
+      const cache = await caches.open(store);
       cache.put(request, response.clone());
     }
     return response;
   } catch {
     const cached = await caches.match(request);
     if (cached) return cached;
+    if (offlineFallback) {
+      const shell = await caches.match(offlineFallback);
+      if (shell) return shell;
+    }
     return new Response(
       JSON.stringify({ detail: "You are offline. Please check your connection." }),
       { status: 503, headers: { "Content-Type": "application/json" } },
@@ -87,7 +105,13 @@ async function networkFirst(request, cacheName) {
   }
 }
 
-function isAppShell(url) {
-  const paths = ["/", "/index.html", "/manifest.webmanifest", "/assets/"];
-  return paths.some((p) => url.pathname === p || url.pathname.startsWith(p));
+// v1 listed "/" with startsWith, and every path starts with "/". So every GET —
+// /api/v1/products, /api/v1/sales, the dashboard — was treated as a static file
+// and served from cache after its first load. Prefixes are for directories only.
+function isStatic(url) {
+  return (
+    url.pathname === "/manifest.webmanifest" ||
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/icons/")
+  );
 }
