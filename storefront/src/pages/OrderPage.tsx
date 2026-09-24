@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import QRCode from "react-qr-code";
-import { CheckCircle2, ChevronLeft, Clock, Copy, Hourglass, RefreshCw } from "lucide-react";
+import { CheckCircle2, ChevronLeft, Clock, Copy, Hourglass, RefreshCw, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { UpiAppPicker } from "../components/UpiAppPicker";
+import { UpiQrPanel } from "../components/UpiQrPanel";
 import { getApiError } from "../services/api";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
@@ -53,24 +53,34 @@ export function OrderPage() {
 
   const paid = order.payment_status === "paid";
   const claimed = order.payment_status === "claimed";
+  // A pay-on-delivery order owes nothing online: no QR, no reference to give.
+  const cod = order.payment_method === "cod";
 
   const copyUpi = () => {
     if (!order.upi_id) return;
     navigator.clipboard.writeText(order.upi_id).then(() => toast.success("UPI ID copied"));
   };
 
-  const heading = paid ? "Payment received!" : claimed ? "Thanks — checking now" : "Order placed!";
+  const heading = paid
+    ? "Payment received!"
+    : cod
+      ? "Order confirmed!"
+      : claimed
+        ? "Thanks — checking now"
+        : "Order placed!";
 
   return (
     <div className="page max-w-xl py-10">
       <div className="animate-fade-in text-center">
         <div
           className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
-            paid ? "bg-brand-100 text-brand-600" : "bg-amber-100 text-amber-600"
+            paid || cod ? "bg-brand-100 text-brand-600" : "bg-amber-100 text-amber-600"
           }`}
         >
           {paid ? (
             <CheckCircle2 className="h-9 w-9" />
+          ) : cod ? (
+            <Wallet className="h-8 w-8" />
           ) : claimed ? (
             <Hourglass className="h-8 w-8" />
           ) : (
@@ -95,6 +105,18 @@ export function OrderPage() {
           <p className="text-sm text-slate-600">
             We're preparing your order. The store will confirm delivery shortly.
           </p>
+          <Link to="/" className="btn-primary mt-5">
+            Continue shopping
+          </Link>
+        </div>
+      ) : cod ? (
+        <div className="mt-8 animate-fade-in card p-6 text-center">
+          <p className="text-sm text-slate-600">
+            Pay{" "}
+            <span className="font-bold text-slate-900">{formatINR(order.total_amount)}</span> to the
+            delivery person when your order arrives — cash or UPI, whichever suits you.
+          </p>
+          <p className="mt-2 text-sm text-slate-600">We're getting it ready now.</p>
           <Link to="/" className="btn-primary mt-5">
             Continue shopping
           </Link>
@@ -129,10 +151,7 @@ export function OrderPage() {
 
           {order.upi_intent ? (
             <div className="mt-5 flex flex-col items-center gap-5">
-              <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-                <QRCode value={order.upi_intent} size={176} />
-              </div>
-              <p className="-mt-2 text-xs text-slate-500">Scan with any UPI app</p>
+              <UpiQrPanel intent={order.upi_intent} orderId={order.order_id} />
 
               <UpiAppPicker intent={order.upi_intent} />
 

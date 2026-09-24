@@ -1,5 +1,5 @@
 import { STORE_SLUG } from "../config";
-import type { Cart, Category, Order, Product, StorefrontStore } from "../types";
+import type { Cart, Category, Order, PaymentMethod, Product, StorefrontStore } from "../types";
 import api from "./api";
 
 export const storefrontApi = {
@@ -28,7 +28,13 @@ export const storefrontApi = {
   removeItem: (itemId: number) =>
     api.delete<Cart>(`/storefront/${STORE_SLUG}/cart/items/${itemId}`).then((r) => r.data),
 
-  checkout: (payload: { name: string; delivery_address: string; phone?: string; notes?: string }) =>
+  checkout: (payload: {
+    name: string;
+    delivery_address: string;
+    phone?: string;
+    notes?: string;
+    payment_method: PaymentMethod;
+  }) =>
     api.post<Order>(`/storefront/${STORE_SLUG}/checkout`, payload).then((r) => r.data),
 
   getOrder: (orderId: number, token: string) =>

@@ -13,6 +13,27 @@
  * URLSearchParams here would re-encode it and reintroduce that bug.
  */
 
+/**
+ * Whether to offer UPI deep links at all. Currently **false**, and the reason is
+ * worth keeping, because the links themselves are fine:
+ *
+ *   - `gpay://upi/pay` and `phonepe://pay` do open the right app on iOS. The
+ *     original "it always opens WhatsApp" bug is genuinely fixed.
+ *   - But the apps then *refuse* the payment ("risky" in Google Pay, "receiver
+ *     not accepting" in PhonePe), and they refuse a plain link with no `mc`,
+ *     `mode` or `tr` too — so our merchant parameters are not the cause.
+ *   - Meanwhile the QR code, which encodes the *same* `upi://pay?…` string to
+ *     the *same* VPA, completes a payment without complaint.
+ *
+ * Same payload, two transports, one refused: UPI Intent is not enabled on the
+ * store's VPA by its provider. Nothing in this repo can change that, and a
+ * button that reliably ends in "risky" costs more trust than it earns.
+ *
+ * Flip this back to `true` once the provider enables Intent — re-verify first
+ * with a ₹1 payment from /pay-test, which is kept for exactly that purpose.
+ */
+export const UPI_INTENT_ENABLED = false;
+
 export type Platform = "ios" | "android" | "desktop";
 
 export interface UpiApp {

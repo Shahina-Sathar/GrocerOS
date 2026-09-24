@@ -60,11 +60,14 @@ export interface Cart {
 /** pending -> claimed (shopper says they paid) -> paid | failed | refunded. */
 export type PaymentStatus = "pending" | "claimed" | "paid" | "failed" | "refunded";
 
+/** "upi" is paid online before delivery; "cod" is paid to the delivery person. */
+export type PaymentMethod = "upi" | "cod";
+
 export interface Order {
   order_id: number;
   total_amount: number;
   payment_status: PaymentStatus | string;
-  payment_method: string;
+  payment_method: PaymentMethod | string;
   upi_intent: string;
   upi_id: string;
   upi_name: string | null;

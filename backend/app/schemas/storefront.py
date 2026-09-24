@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import Field
 
@@ -90,6 +91,8 @@ class CheckoutIn(BaseSchema):
     delivery_address: str = Field(min_length=5, max_length=500)
     phone: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=500)
+    # "upi" pays online before delivery; "cod" pays the delivery person.
+    payment_method: Literal["upi", "cod"] = "upi"
 
 
 class PaymentClaimIn(BaseSchema):

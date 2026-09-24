@@ -1,6 +1,6 @@
 import { Smartphone } from "lucide-react";
 
-import { UPI_APPS, appLink, detectPlatform, genericLink } from "../utils/upiLinks";
+import { UPI_APPS, UPI_INTENT_ENABLED, appLink, detectPlatform, genericLink } from "../utils/upiLinks";
 
 /**
  * Lets the shopper choose which UPI app to pay from.
@@ -14,10 +14,13 @@ import { UPI_APPS, appLink, detectPlatform, genericLink } from "../utils/upiLink
  * iOS cannot tell us which apps are installed, so every tile is shown. A tile
  * for an app the shopper does not have simply does nothing, which is why the QR
  * and "copy UPI ID" fallbacks below it stay on screen.
+ *
+ * Renders nothing at all while `UPI_INTENT_ENABLED` is false — see the note on
+ * that flag for why it currently is.
  */
 export function UpiAppPicker({ intent }: { intent: string }) {
   const platform = detectPlatform();
-  if (platform === "desktop") return null;
+  if (!UPI_INTENT_ENABLED || platform === "desktop") return null;
 
   const tiles = (
     <ul className="grid w-full grid-cols-2 gap-2">

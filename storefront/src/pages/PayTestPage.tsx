@@ -3,12 +3,20 @@
  * /pay-test directly on a phone.
  *
  * Its job is to answer one question per row: does this scheme open the right
- * app, and does a ₹1 payment to our VPA actually go through? Whichever rows
- * pass are the ones worth shipping in the real app picker; a row that opens the
- * app but then refuses the payment is the VPA's UPI Intent setting, which is a
- * question for the UPI provider rather than something to fix here.
+ * app, and does a ₹1 payment to our VPA actually go through?
  *
- * Delete this page once the picker is settled.
+ * **What it has already told us.** On iOS the per-app schemes do open the right
+ * app — so the old "everything goes to WhatsApp" bug is fixed — but Google Pay
+ * and PhonePe then refuse the payment, even for the plain link these rows build
+ * (no `mc`, `mode` or `tr`). The QR on the order page carries the *same*
+ * payload to the *same* VPA and is paid without complaint. Same payload, two
+ * transports, one refused: UPI Intent is not enabled on the store's VPA. Hence
+ * UPI_INTENT_ENABLED is false and the shipped order page leads with the QR.
+ *
+ * Keep this page. It is how to re-verify — with a real ₹1 payment — once the
+ * provider enables Intent, before flipping that flag back on. Typing a personal
+ * UPI ID into the field below is also the quickest way to confirm the VPA is
+ * the variable: if a personal ID accepts the payment, the links are fine.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -76,6 +84,13 @@ export function PayTestPage() {
         Detected platform: <span className="font-bold text-ink">{platform}</span>. Tap each row and
         note what happens: which app opened, and whether a ₹{amount} payment went through or was
         refused.
+      </p>
+      <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+        <span className="font-bold">Known result:</span> the apps open, then refuse the payment,
+        while the order-page QR carrying the same payload is accepted — so UPI Intent is not enabled
+        on the store's VPA. Deep links are switched off in the live order page until that changes.
+        Put a <span className="font-semibold">personal</span> UPI ID in the field below to confirm
+        the VPA is the only variable.
       </p>
 
       <div className="card mt-6 grid gap-3 p-5">

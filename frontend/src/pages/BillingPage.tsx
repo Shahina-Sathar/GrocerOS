@@ -747,13 +747,24 @@ export function BillingPage() {
                         <p className="text-sm text-slate-500">
                           {order.sale_date}
                           {order.customer_phone && ` · ${order.customer_phone}`}
-                          {order.payment_method && ` · ${order.payment_method.toUpperCase()}`}
+                          {order.payment_method &&
+                            ` · ${
+                              order.payment_method === "cod"
+                                ? "Pay on delivery"
+                                : order.payment_method.toUpperCase()
+                            }`}
                         </p>
                         {order.delivery_address && (
                           <p className="mt-1 text-xs text-slate-500">📍 {order.delivery_address}</p>
                         )}
                         {order.notes && (
                           <p className="mt-1 text-xs text-slate-400">📝 {order.notes}</p>
+                        )}
+                        {order.payment_method === "cod" && order.payment_status !== "paid" && (
+                          <p className="mt-1 text-xs font-medium text-amber-700">
+                            💵 Collect Rs {formatMoney(Number(order.total_amount))} on delivery, then
+                            mark this order paid
+                          </p>
                         )}
                         {order.payment_utr && (
                           <p className="mt-1 text-xs font-medium text-amber-700">

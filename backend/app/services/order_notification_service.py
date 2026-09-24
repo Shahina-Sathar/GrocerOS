@@ -22,6 +22,7 @@ from app.core.encryption import decrypt_value
 from app.models.sale import Sale
 from app.models.store import Store
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
+from app.services.storefront_service import COD_PAYMENT_METHOD
 from app.services.whatsapp_api_service import WhatsAppAPIService
 
 logger = logging.getLogger(__name__)
@@ -76,16 +77,29 @@ def _money(amount: Decimal) -> str:
 
 async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) -> None:
     try:
+        # The shopkeeper's next action differs completely between the two, so
+        # each message ends with the one thing they have to do.
+        if sale.payment_method == COD_PAYMENT_METHOD:
+            heading = f"🛒 *New online order #{sale.id}* — 💵 PAY ON DELIVERY"
+            footer = (
+                f"Collect {_money(sale.total_amount)} at the door, then mark the "
+                f"order paid in GrocerOS."
+            )
+        else:
+            heading = f"🛒 *New online order #{sale.id}*"
+            footer = (
+                "Waiting for UPI payment. You'll get another message when the "
+                "customer says they've paid."
+            )
         await _send_to_shopkeeper(
             session,
             store,
-            f"🛒 *New online order #{sale.id}*\n\n"
+            f"{heading}\n\n"
             f"Total: {_money(sale.total_amount)}\n"
             f"Customer: {sale.customer_name or 'Not given'}"
             f"{f' ({sale.customer_phone})' if sale.customer_phone else ''}\n"
             f"Deliver to: {sale.delivery_address or 'Not given'}\n\n"
-            f"Waiting for UPI payment. You'll get another message when the "
-            f"customer says they've paid.",
+            f"{footer}",
         )
     except Exception:
         logger.exception("Failed to send new-order alert for sale %s", sale.id)

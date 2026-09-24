@@ -1,12 +1,33 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Lock, MapPin, User } from "lucide-react";
+import { Lock, MapPin, Smartphone, User, Wallet } from "lucide-react";
 
 import { getApiError } from "../services/api";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
+import type { PaymentMethod } from "../types";
 import { formatINR } from "../utils/format";
+
+const PAYMENT_CHOICES: Array<{
+  id: PaymentMethod;
+  title: string;
+  blurb: string;
+  icon: typeof Wallet;
+}> = [
+  {
+    id: "upi",
+    title: "Pay now by UPI",
+    blurb: "Scan a QR with Google Pay, PhonePe or any UPI app.",
+    icon: Smartphone,
+  },
+  {
+    id: "cod",
+    title: "Pay on delivery",
+    blurb: "Cash or UPI at your door when the order arrives.",
+    icon: Wallet,
+  },
+];
 
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -16,6 +37,7 @@ export function CheckoutPage() {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("upi");
   const [loading, setLoading] = useState(false);
 
   const phoneValue = phone ?? "";
@@ -33,6 +55,7 @@ export function CheckoutPage() {
         delivery_address: address.trim(),
         phone: phoneValue || undefined,
         notes: notes.trim() || undefined,
+        payment_method: paymentMethod,
       });
       // Remember the token used for this order (its cart is converted after
       // checkout), then clear the cart and establish a fresh active cart so
@@ -135,12 +158,49 @@ export function CheckoutPage() {
           </div>
         </div>
 
+        <div className="card p-5">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">How to pay</h2>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {PAYMENT_CHOICES.map((choice) => {
+              const selected = paymentMethod === choice.id;
+              return (
+                <button
+                  key={choice.id}
+                  type="button"
+                  onClick={() => setPaymentMethod(choice.id)}
+                  aria-pressed={selected}
+                  className={`flex items-start gap-3 rounded-2xl p-4 text-left ring-1 transition ${
+                    selected
+                      ? "bg-brand-50 ring-2 ring-brand-500"
+                      : "bg-white ring-slate-200 hover:ring-slate-300"
+                  }`}
+                >
+                  <choice.icon
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      selected ? "text-brand-600" : "text-slate-400"
+                    }`}
+                    aria-hidden
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-slate-900">{choice.title}</span>
+                    <span className="mt-0.5 block text-xs leading-snug text-slate-500">
+                      {choice.blurb}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <button type="submit" disabled={loading} className="btn-accent w-full text-base">
           <Lock className="h-4 w-4" />
           {loading ? "Placing order…" : `Place order · ${formatINR(subtotal)}`}
         </button>
         <p className="pb-6 text-center text-xs text-slate-500">
-          {cartToken ? "You'll pay via UPI right after placing your order." : "Secure checkout."}
+          {paymentMethod === "cod"
+            ? "Pay the delivery person when your order arrives."
+            : "You'll pay via UPI right after placing your order."}
         </p>
       </form>
     </div>

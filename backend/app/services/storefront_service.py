@@ -32,6 +32,10 @@ logger = logging.getLogger(__name__)
 CART_TTL_HOURS = 24 * 7  # abandoned carts are considered stale after a week
 WEB_ORDER_SOURCE = "web"
 UPI_PAYMENT_METHOD = "upi"
+# Paying at the door. The shopper owes nothing online, so a COD order is never
+# chased for a UPI reference and its stock hold is never swept (see
+# release_expired_unpaid_orders) — it is a real order waiting to be delivered.
+COD_PAYMENT_METHOD = "cod"
 PAYMENT_STATUS_PENDING = "pending"
 PAYMENT_STATUS_CLAIMED = "claimed"
 PAYMENT_STATUS_PAID = "paid"
@@ -365,13 +369,17 @@ def build_upi_intent(store: Store, amount: Decimal, order_id: int) -> str:
 
 
 def sale_to_order_payload(store: Store, sale: Sale) -> dict:
+    # A pay-on-delivery order owes nothing online, so it carries no UPI payload
+    # at all. Withholding it here means the storefront cannot show a QR for an
+    # order the shopper was told to settle at the door.
+    is_cod = sale.payment_method == COD_PAYMENT_METHOD
     return {
         "order_id": sale.id,
         "total_amount": sale.total_amount,
         "payment_status": sale.payment_status,
         "payment_method": sale.payment_method,
-        "upi_intent": build_upi_intent(store, sale.total_amount, sale.id),
-        "upi_id": store.upi_id or "",
+        "upi_intent": "" if is_cod else build_upi_intent(store, sale.total_amount, sale.id),
+        "upi_id": "" if is_cod else (store.upi_id or ""),
         "upi_name": store.upi_name,
         "payment_utr": sale.payment_utr,
         "note": f"Order #{sale.id}",
@@ -445,6 +453,14 @@ async def checkout(
         )
 
     phone = _normalize_phone(data.phone or cart.phone)
+    # Only an explicit "cod" buys the pay-at-the-door path; anything else is a
+    # UPI order. Defaulting this way means a malformed request can never create
+    # an order the shop thinks is already settled.
+    payment_method = (
+        COD_PAYMENT_METHOD
+        if getattr(data, "payment_method", None) == COD_PAYMENT_METHOD
+        else UPI_PAYMENT_METHOD
+    )
     sale = Sale(
         store_id=store.id,
         customer_name=data.name,
@@ -453,7 +469,7 @@ async def checkout(
         subtotal=subtotal,
         discount=Decimal("0.00"),
         total_amount=subtotal,
-        payment_method=UPI_PAYMENT_METHOD,
+        payment_method=payment_method,
         payment_status=PAYMENT_STATUS_PENDING,
         notes=data.notes,
         delivery_status="pending",
@@ -528,6 +544,12 @@ async def claim_payment(
     Idempotent: claiming again just replaces the reference, and a claim on an
     already-paid order is ignored rather than dragging it backwards.
     """
+    if sale.payment_method == COD_PAYMENT_METHOD:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This order is being paid on delivery — there is nothing to confirm here.",
+        )
+
     if sale.payment_status in (PAYMENT_STATUS_PAID, "refunded"):
         return sale_to_order_payload(store, sale)
 
@@ -585,12 +607,17 @@ async def release_expired_unpaid_orders(session: AsyncSession, store_id: int) ->
     There is no scheduler in this deployment, so this is swept lazily whenever
     the shopkeeper lists web orders. Orders the shopper has claimed to have paid
     are left alone — the shopkeeper still has to look at those.
+
+    Only UPI orders are swept. A pay-on-delivery order is also `pending`, but it
+    is pending *delivery*, not payment: releasing its stock would let the shop
+    sell goods it has already promised to somebody who is waiting at home.
     """
     cutoff = datetime.now(UTC) - timedelta(minutes=UNPAID_ORDER_TTL_MINUTES)
     result = await session.execute(
         select(Sale).where(
             Sale.store_id == store_id,
             Sale.order_source == WEB_ORDER_SOURCE,
+            Sale.payment_method == UPI_PAYMENT_METHOD,
             Sale.payment_status == PAYMENT_STATUS_PENDING,
             Sale.stock_released_at.is_(None),
             Sale.created_at < cutoff,

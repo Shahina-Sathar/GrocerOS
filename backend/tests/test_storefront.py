@@ -215,6 +215,72 @@ async def test_checkout_creates_web_sale_and_converts_cart():
     assert created_sale.total_amount == Decimal("150.00")
     assert created_sale.payment_reference == "tok-abc"
 
+
+@pytest.mark.asyncio
+async def test_checkout_pay_on_delivery_carries_no_upi_payload():
+    """A COD order owes nothing online, so it must not hand back a QR to scan."""
+    store = _store()
+    product = MagicMock(
+        id=10, name="Rice (Matta)", is_active=True, is_clearance=False,
+        selling_price=Decimal("75.00"), inventory=MagicMock(current_stock=Decimal(50)),
+    )
+    cart_item = MagicMock(id=1, product_id=10, quantity=Decimal(2), product=product)
+    cart = MagicMock(id=5, phone="919947329927", token="tok-cod", status="active", items=[cart_item])
+
+    data = MagicMock()
+    data.name = "Asha"
+    data.phone = None
+    data.delivery_address = "MG Road, Kochi"
+    data.notes = None
+    data.payment_method = "cod"
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    with (
+        patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
+        patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+    ):
+        payload = await storefront_service.checkout(session, store, "tok-cod", data)
+
+    assert payload["payment_method"] == "cod"
+    assert payload["payment_status"] == "pending"
+    assert payload["upi_intent"] == ""
+    assert payload["upi_id"] == ""
+
+
+@pytest.mark.asyncio
+async def test_checkout_falls_back_to_upi_for_an_unknown_payment_method():
+    """Only an explicit "cod" buys the pay-at-the-door path.
+
+    Anything else must land on UPI, so a malformed request can never create an
+    order the shop believes is already settled.
+    """
+    store = _store()
+    product = MagicMock(
+        id=10, name="Rice (Matta)", is_active=True, is_clearance=False,
+        selling_price=Decimal("75.00"), inventory=MagicMock(current_stock=Decimal(50)),
+    )
+    cart_item = MagicMock(id=1, product_id=10, quantity=Decimal(1), product=product)
+    cart = MagicMock(id=5, phone="919947329927", token="tok-x", status="active", items=[cart_item])
+
+    data = MagicMock()
+    data.name = "Asha"
+    data.phone = None
+    data.delivery_address = "MG Road, Kochi"
+    data.notes = None
+    data.payment_method = "free"
+
+    session = AsyncMock()
+    session.add = MagicMock()
+    with (
+        patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
+        patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+    ):
+        payload = await storefront_service.checkout(session, store, "tok-x", data)
+
+    assert payload["payment_method"] == "upi"
+
+
 # ── Payment claim ─────────────────────────────────────────────────────────────
 
 
@@ -279,6 +345,22 @@ async def test_claim_payment_is_idempotent_on_repeat():
     assert payload["payment_utr"] == "second-ref"
 
 
+@pytest.mark.asyncio
+async def test_claim_payment_rejects_a_pay_on_delivery_order():
+    """There is no online payment to confirm, so accepting a reference here
+    would put a UTR on an order nobody has paid for yet."""
+    store = _store()
+    sale = _pending_sale(payment_method="cod")
+    session = AsyncMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await storefront_service.claim_payment(session, store, sale, "418812345678")
+
+    assert exc.value.status_code == 400
+    assert sale.payment_utr is None
+    session.commit.assert_not_awaited()
+
+
 # ── Stock held by unpaid orders ───────────────────────────────────────────────
 
 
@@ -311,6 +393,22 @@ async def test_release_stock_is_not_applied_twice():
 
     assert released is False
     movement.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_expired_sweep_only_considers_upi_orders():
+    """A pay-on-delivery order is pending *delivery*, not payment.
+
+    Sweeping it would release stock the shop has already promised to somebody
+    waiting at home, so the query must filter on the payment method.
+    """
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=MagicMock(scalars=lambda: iter([])))
+
+    await storefront_service.release_expired_unpaid_orders(session, 4)
+
+    compiled = str(session.execute.await_args.args[0])
+    assert "payment_method" in compiled
 
 
 # ── Shopkeeper alert number ───────────────────────────────────────────────────
