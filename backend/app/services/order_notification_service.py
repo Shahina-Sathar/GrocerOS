@@ -27,9 +27,22 @@ from app.services.whatsapp_api_service import WhatsAppAPIService
 logger = logging.getLogger(__name__)
 
 
+def _wa_number(raw: str | None) -> str:
+    """WhatsApp wants a full international number, digits only.
+
+    Shopkeepers type their number the way they say it ("9947885883"), which the
+    Cloud API rejects. Assume India for a bare 10-digit number, the same
+    assumption the storefront already makes for the store's own phone.
+    """
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    if len(digits) == 10:
+        return f"91{digits}"
+    return digits
+
+
 async def _send_to_shopkeeper(session: AsyncSession, store: Store, text: str) -> None:
     """Send `text` to the store's notification number, if one is configured."""
-    to = (store.notification_phone or "").strip()
+    to = _wa_number(store.notification_phone)
     if not to:
         logger.debug("Store %s has no notification_phone; skipping alert", store.id)
         return

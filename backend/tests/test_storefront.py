@@ -311,3 +311,22 @@ async def test_release_stock_is_not_applied_twice():
 
     assert released is False
     movement.assert_not_awaited()
+
+
+# ── Shopkeeper alert number ───────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("9947885883", "919947885883"),   # as a shopkeeper types it
+        ("919947885883", "919947885883"),  # already international
+        ("+91 99478 85883", "919947885883"),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_whatsapp_number_is_normalised(raw, expected):
+    from app.services.order_notification_service import _wa_number
+
+    assert _wa_number(raw) == expected
