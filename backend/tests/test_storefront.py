@@ -131,9 +131,11 @@ def _variant_product(group, label) -> MagicMock:
     product.id = 1
     product.name = "Milmaghee 200g"
     product.category_id = 2
-    product.category = MagicMock(name_="x")
+    # `name` is a MagicMock constructor keyword, so these are set afterwards.
+    product.category = MagicMock()
     product.category.name = "Dairy Products"
-    product.unit = MagicMock(name="Piece", symbol="pcs", allows_decimal=False)
+    product.unit = MagicMock(symbol="pcs", allows_decimal=False)
+    product.unit.name = "Piece"
     product.selling_price = Decimal("157.00")
     product.image_url = None
     product.clearance_image_url = None
