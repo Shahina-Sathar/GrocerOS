@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "groceros-admin",
+  "main": "worker.js",
+  "compatibility_date": "2026-09-11",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // No built-in SPA fallback: Cloudflare's returns index.html for ANY
+    // missing path, including a missing /assets/*.js — so a tab left open
+    // across a deploy would load HTML as JavaScript and break. Instead a
+    // request that matches no file reaches worker.js, which falls back to the
+    // app only for page routes and returns a real 404 for missing files.
+    "not_found_handling": "none",
+    // These always reach worker.js, before any file lookup. Without "/api/*"
+    // here, API calls would never reach the backend.
+    "run_worker_first": ["/api/*", "/health"]
+  },
+  // A route, not a custom domain: millx.in already has a DNS record pointing
+  // at the VM, and a route runs this Worker in front of it with no DNS change.
+  // Removing the route sends millx.in straight back to the VM.
+  // Only reachable at millx.in — not also at a workers.dev address.
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "millx.in/*", "zone_name": "millx.in" }
+  ]
+}

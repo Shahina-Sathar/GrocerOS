@@ -1,0 +1,22 @@
+# Response headers for the admin app's static files on Cloudflare. These are
+# the headers nginx set when the app was served from the VM. They apply only to
+# static files; /api/* responses come from the backend via worker.js.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=63072000
+
+# Vite names built files by content hash, so a given name never changes.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# These must always be fetched fresh, or browsers keep running an old version.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache

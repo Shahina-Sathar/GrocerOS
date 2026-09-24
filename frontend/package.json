@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "smoke": "curl -sS --max-time 20 https://millx.in/api/v1/auth/me | grep -q '\"detail\"' && echo 'smoke: millx.in/api reaches the backend' || (echo 'SMOKE FAILED: millx.in/api/* is not reaching the backend - check run_worker_first in wrangler.jsonc' && exit 1)",
+    "deploy": "npm run build && npx wrangler deploy && npm run smoke"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",

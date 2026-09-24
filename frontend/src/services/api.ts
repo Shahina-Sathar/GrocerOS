@@ -18,9 +18,27 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor: handle 401 globally
+// Response interceptor: refuse a 200 that isn't JSON, and handle 401 globally.
+//
+// If `/api/*` ever stops reaching the backend, the Cloudflare Worker serving
+// this app falls back to index.html with HTTP 200. Axios would hand that HTML
+// string to code expecting an array, and the first `.map()` on it would blank
+// the page — which is exactly how the customer shop went white. Rejecting it
+// here turns the same fault into an ordinary, visible error.
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const contentType = String(response.headers?.["content-type"] ?? "");
+    if (response.status !== 204 && !contentType.includes("json")) {
+      throw new AxiosError(
+        `Expected JSON from ${response.config.url ?? "the API"} but got "${contentType || "no content-type"}".`,
+        "ERR_BAD_RESPONSE",
+        response.config,
+        response.request,
+        response
+      );
+    }
+    return response;
+  },
   (error: AxiosError<{ detail?: string | Array<{ msg: string }> }>) => {
     if (error.response?.status === 401) {
       localStorage.removeItem(TOKEN_STORAGE_KEY);

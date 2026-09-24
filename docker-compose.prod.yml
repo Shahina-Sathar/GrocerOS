@@ -2,9 +2,11 @@
 # Usage: docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 # Database: Supabase (managed PostgreSQL via pooler)
 # Backend:  1 uvicorn worker, health checks, non-root user
-# Frontend: Nginx (static build, port 80)
-# The customer shop is NOT here: it is a Cloudflare Worker
-# (storefront/wrangler.jsonc, cart.greenland.millx.in) and never touches this VM.
+#
+# The backend is the only thing this VM runs. Both web apps are Cloudflare
+# Workers and never touch it:
+#   - admin app  -> frontend/wrangler.jsonc   (millx.in, forwards /api/* here)
+#   - shop       -> storefront/wrangler.jsonc (cart.greenland.millx.in)
 # ───────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -30,20 +32,6 @@ services:
       GCS_CREDENTIALS_FILE: ${GCS_CREDENTIALS_FILE:-}
     networks:
       - internal
-
-  # ─── Nginx Frontend ────────────────────────────────────────────────────────
-  frontend:
-    image: ghcr.io/shahina-sathar/groceros/groceros-frontend:latest
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.prod
-    restart: always
-    ports:
-      - "127.0.0.1:8080:80"
-    networks:
-      - internal
-    depends_on:
-      - backend
 
 # ─── Internal network ─────────────────────────────────────────────────────────
 networks:
