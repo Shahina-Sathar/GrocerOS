@@ -194,14 +194,12 @@ async def main(apply: bool) -> None:
             product.variant_label = label
             changed += 1
 
-        if apply:
-            await session.commit()
-        else:
-            await session.rollback()
-
+        # Report before commit/rollback: both expire every loaded row, and
+        # reading an expired attribute afterwards makes async SQLAlchemy try a
+        # lazy reload it cannot do (MissingGreenlet).
         logger.info(
             "%s %d products (%d skipped) for store %s (%s).",
-            "Grouped" if apply else "Dry run: would group",
+            "Grouping" if apply else "Dry run: would group",
             changed,
             skipped,
             store.id,
@@ -209,6 +207,12 @@ async def main(apply: bool) -> None:
         )
         _report_undecided()
         _report_duplicates(all_products)
+
+        if apply:
+            await session.commit()
+            logger.info("Committed.")
+        else:
+            await session.rollback()
 
 
 if __name__ == "__main__":
