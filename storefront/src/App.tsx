@@ -8,6 +8,7 @@ import { OrderPage } from "./pages/OrderPage";
 import { PayTestPage } from "./pages/PayTestPage";
 import { ProductPage } from "./pages/ProductPage";
 import { CartDrawer } from "./components/CartDrawer";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { MobileActionBar } from "./components/MobileActionBar";
@@ -79,17 +80,21 @@ export default function App() {
       <ScrollManager />
       <Header />
       <main id="main" className="flex-1">
-        <Routes>
-          <Route path="/" element={<CatalogPage />} />
-          <Route path="/shop" element={<ShopRedirect />} />
-          <Route path="/products/:id" element={<ProductPage />} />
-          <Route path="/cart" element={<CartPage />} />
-          <Route path="/checkout" element={<CheckoutPage />} />
-          <Route path="/order/:id" element={<OrderPage />} />
-          {/* Temporary UPI deep-link diagnostics; not linked from anywhere. */}
-          <Route path="/pay-test" element={<PayTestPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        {/* Wraps the pages, not the chrome: a crash inside a page still leaves
+            the header, footer and phone buttons usable. */}
+        <ErrorBoundary>
+          <Routes>
+            <Route path="/" element={<CatalogPage />} />
+            <Route path="/shop" element={<ShopRedirect />} />
+            <Route path="/products/:id" element={<ProductPage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/order/:id" element={<OrderPage />} />
+            {/* Temporary UPI deep-link diagnostics; not linked from anywhere. */}
+            <Route path="/pay-test" element={<PayTestPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
       <Footer />
       <MobileActionBar />

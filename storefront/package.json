@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:api-host": "grep -ql 'https://api\\.millx\\.in' dist/assets/*.js || (echo '\\nRefusing to deploy: the bundle has no absolute API host, so every API call would hit the Cloudflare SPA fallback and return HTML. See src/config.ts.\\n' && exit 1)",
+    "deploy": "npm run build && npm run check:api-host && npx wrangler deploy"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",
