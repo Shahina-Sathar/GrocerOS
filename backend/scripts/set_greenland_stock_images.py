@@ -46,6 +46,18 @@ Usage (needs DATABASE_URL pointing at the production database):
     cd backend
     .venv/bin/python scripts/set_greenland_stock_images.py            # dry run
     .venv/bin/python scripts/set_greenland_stock_images.py --apply    # write
+
+  Added 2026-09-25 (second batch). Open Food Facts photos are of real packs,
+  contributed under CC BY-SA 3.0; credit "Open Food Facts contributors" with the
+  product page (world.openfoodfacts.org/product/<barcode>). The olavada photo is
+  cropped to remove its photographer's shop logo, which CC BY-SA permits.
+      id  product    source                                       licence       author
+      32  Saboonari  Big sago pearls.jpg                          CC0           Fumikas Sagisavas
+      76  Olavada    Corn Ribbon Pakoda The Grand Sweets And Snac CC BY-SA 4.0  The Grand Sweets And Snacks
+      98  Polo       Open Food Facts 89007976                     CC BY-SA 3.0  Open Food Facts contributors
+     118  3Roses     Open Food Facts 8901030985812                CC BY-SA 3.0  Open Food Facts contributors
+      24  Kola Jocker Mushqbudji rice grains close-up.jpg          CC0           Zahoor Ahmad Reshi
+          (Joker-brand Kolam rice is sold loose; a generic short-grain raw rice.)
 """
 
 from __future__ import annotations
@@ -67,9 +79,15 @@ from app.models.store import Store
 logger = logging.getLogger(__name__)
 
 STORE_SLUG = "greenland"
-BASE_URL = "https://storage.googleapis.com/greenland-logo/stock"
+BUCKET_URL = "https://storage.googleapis.com/greenland-logo"
+BASE_URL = f"{BUCKET_URL}/stock"
 
 # product id -> (expected current name, image file in gs://greenland-logo/stock/)
+# A file with a folder in it ("brand/98-polo.webp") is taken from the bucket
+# root instead. brand/ holds photos of manufacturers' own packs (Polo, 3 Roses):
+# kept apart from stock/ (generic commodities) and from products/ (the shop's own
+# photographs), so the brand website, which features only products/, never
+# presents another company's pack shot as a photo of these shelves.
 IMAGES: dict[int, tuple[str, str]] = {
     8: ('Parippu', '8-parippu-toordal.webp'),
     11: ('Sugar', '11-sugar.webp'),
@@ -98,6 +116,11 @@ IMAGES: dict[int, tuple[str, str]] = {
     61: ('Mathan', '61-mathan-pumpkin.webp'),
     104: ('Yellow mixture', '104-yellow-mixture.webp'),
     111: ('Waste cover', '111-waste-cover.webp'),
+    32: ('Saboonari', '32-saboonari-sago.webp'),
+    76: ('Olavada', '76-olavada-ribbon-pakoda.webp'),
+    98: ('Polo', 'brand/98-polo.webp'),
+    118: ('3Roses', 'brand/118-3roses.webp'),
+    24: ('Kola Jocker', '24-kola-rice.webp'),
 }
 
 
@@ -189,7 +212,7 @@ async def main(apply: bool) -> None:
                 logger.warning("SKIP id=%s: name is %r, expected %r", pid, product.name, expected_name)
                 skipped += 1
                 continue
-            url = f"{BASE_URL}/{file}"
+            url = f"{BUCKET_URL}/{file}" if "/" in file else f"{BASE_URL}/{file}"
             if product.image_url == url:
                 continue
             logger.info("%s id=%-4s %-24s -> %s", "SET " if apply else "WOULD SET", pid, product.name, file)
