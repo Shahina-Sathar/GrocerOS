@@ -6,6 +6,9 @@ billing but wrong for a shopper: "Milmaghee 100g", "Milmaghee 200g" and
 three sizes. Setting `variant_group` + `variant_label` collapses them into one
 card with sizes to pick, while each size stays a real product.
 
+It first retires duplicate rows (RETIRE) — the same product entered more than
+once — so a leftover copy does not sit as its own card beside its group.
+
 This is a one-off pass over the catalogue as it stands. Products added later get
 grouped from the admin product form, which offers the group names already in use.
 
@@ -79,28 +82,35 @@ GROUPS: dict[int, tuple[str, str, str]] = {
     114: ("Exo bar ₹30", "Exo Bar", "₹30"),
 }
 
-# Listed for the owner's judgement rather than applied. These look like families
-# but may be genuinely different products, and two of the Pampers rows look like
-# the same size at different prices.
-NEEDS_A_DECISION: dict[str, list[tuple[int, str]]] = {
-    "Whisper Choice (different absorbency as well as count?)": [
-        (86, "Whisper choice xl 6s"),
-        (87, "Whisper Choice Ultra6s"),
-        (88, "Whisper Choice ONXXL 6S"),
-        (85, "Whisper choice xl 18"),
-    ],
-    "Pampers (94 and 95 both look like medium, at ₹21 and ₹27)": [
-        (94, "Pampers M 2s"),
-        (95, "Pampers 2s MD"),
-        (96, "Pampers LG2s"),
-        (93, "Pampers xl"),
-    ],
-    "Mulla (bars and soap powder are different products)": [
-        (80, "Mulla bar 200g"),
-        (79, "Mulla lightbar"),
-        (78, "Mullasoap powder"),
-        (77, "Mulla soap powderkg"),
-    ],
+# Decided by the shop on 2026-09-25: these are DIFFERENT PRODUCTS, not sizes of
+# one product, so they stay as separate cards and are deliberately absent from
+# GROUPS above. Listed so nobody "helpfully" groups them later.
+#   Whisper Choice: Ultra 6s / XL 6s / XL 18 / ON XXL 6s   (ids 87, 86, 85, 88)
+#   Pampers:        M 2s / 2s MD / LG 2s / XL                (ids 94, 95, 96, 93)
+#   Mulla:          bar 200g / light bar / soap powders       (ids 80, 79, 78, 77)
+
+# Duplicate rows: the same product entered more than once. The shop said to keep
+# any one; the one kept is chosen so nothing is lost that matters.
+# id retired -> (expected current name, id kept)
+#
+# Retiring = is_active false, exactly what the admin's delete button does. The
+# row and its sales history stay; it just leaves the shop and the admin lists.
+# Stock on a retired row is NOT moved to the kept row: whether three mop rows
+# with 2 each means 6 mops or 2 mops entered three times can only be answered by
+# counting the shelf, and overstating stock would let the shop sell what it
+# does not have. The script prints how much stock leaves the shop so it can be
+# corrected in admin if the shelf says otherwise.
+RETIRE: dict[int, tuple[str, int]] = {
+    # Identical rows; 130 is the one GROUPS uses.
+    131: ("ARK Mop 400g", 130),
+    132: ("ARK Mop 400g", 130),
+    # 36 holds the stock (775); 25 has none.
+    25: ("Egg", 36),
+    # 85 has more stock (3 vs 2).
+    89: ("Whisper Choice XL 18", 85),
+    # 67 (Rs 377, sold per piece) matches its 100g/200g siblings. 123 (Rs 390)
+    # is set up in grams, which lets the shop sell half a jar. 67's price stays.
+    123: ("Milmaghee 500g", 67),
 }
 
 
@@ -119,7 +129,8 @@ def _report_duplicates(products: list[Product]) -> None:
     """
     by_name: dict[str, list[Product]] = defaultdict(list)
     for product in products:
-        by_name[_norm(product.name)].append(product)
+        if product.is_active:
+            by_name[_norm(product.name)].append(product)
 
     duplicates = {k: v for k, v in by_name.items() if len(v) > 1}
     if not duplicates:
@@ -127,7 +138,7 @@ def _report_duplicates(products: list[Product]) -> None:
         return
 
     logger.warning("")
-    logger.warning("DUPLICATE ROWS — decide which to keep before grouping:")
+    logger.warning("DUPLICATE ROWS STILL ACTIVE — add them to RETIRE:")
     for rows in duplicates.values():
         prices = {str(p.selling_price) for p in rows}
         for p in rows:
@@ -138,15 +149,6 @@ def _report_duplicates(products: list[Product]) -> None:
         if len(prices) > 1:
             logger.warning("      ^ these sell at DIFFERENT PRICES: %s", ", ".join(sorted(prices)))
         logger.warning("")
-
-
-def _report_undecided() -> None:
-    logger.info("")
-    logger.info("NOT GROUPED — these need your judgement, tell me and I'll add them:")
-    for heading, rows in NEEDS_A_DECISION.items():
-        logger.info("   %s", heading)
-        for pid, name in rows:
-            logger.info("      id=%-4s %s", pid, name)
 
 
 async def main(apply: bool) -> None:
@@ -163,17 +165,48 @@ async def main(apply: bool) -> None:
                 await session.execute(
                     select(Product)
                     .options(selectinload(Product.inventory))
-                    .where(Product.store_id == store.id, Product.is_active.is_(True))
+                    .where(Product.store_id == store.id)
                 )
             ).scalars()
         )
         by_id = {p.id: p for p in all_products}
 
+        # ── 1. Retire duplicate rows, before grouping ─────────────────────────
+        retired = 0
+        stock_leaving: list[str] = []
+        for pid, (expected_name, keep_id) in RETIRE.items():
+            product, kept = by_id.get(pid), by_id.get(keep_id)
+            if product is None or _norm(product.name) != _norm(expected_name):
+                logger.warning(
+                    "SKIP retire id=%s: found %r, expected %r",
+                    pid, product.name if product else None, expected_name,
+                )
+                continue
+            if kept is None or not kept.is_active or _norm(kept.name) != _norm(expected_name):
+                # Never retire a duplicate unless its twin is really there.
+                logger.warning("SKIP retire id=%s: the row to keep (id=%s) is not active", pid, keep_id)
+                continue
+            if not product.is_active:
+                continue  # already retired on an earlier run
+            stock = product.inventory.current_stock if product.inventory else 0
+            logger.info(
+                "%s id=%-4s %-26s Rs %-7s stock=%-6s (keeping id=%s, Rs %s, stock=%s)",
+                "RETIRE" if apply else "WOULD RETIRE",
+                pid, product.name, product.selling_price, stock,
+                keep_id, kept.selling_price,
+                kept.inventory.current_stock if kept.inventory else 0,
+            )
+            if stock:
+                stock_leaving.append(f"{product.name} (id={pid}): {stock}")
+            product.is_active = False
+            retired += 1
+
+        # ── 2. Group sizes of the same product ────────────────────────────────
         changed = skipped = 0
         for pid, (expected_name, group, label) in GROUPS.items():
             product = by_id.get(pid)
-            if product is None:
-                logger.warning("SKIP id=%s (%s): not found in store %s", pid, expected_name, store.id)
+            if product is None or not product.is_active:
+                logger.warning("SKIP id=%s (%s): not an active product in store %s", pid, expected_name, store.id)
                 skipped += 1
                 continue
             if _norm(product.name) != _norm(expected_name):
@@ -198,6 +231,13 @@ async def main(apply: bool) -> None:
         # reading an expired attribute afterwards makes async SQLAlchemy try a
         # lazy reload it cannot do (MissingGreenlet).
         logger.info(
+            "%s %d duplicate rows.", "Retiring" if apply else "Dry run: would retire", retired
+        )
+        if stock_leaving:
+            logger.info("Stock on retired rows leaves the shop (not added to the kept row):")
+            for line in stock_leaving:
+                logger.info("   %s", line)
+        logger.info(
             "%s %d products (%d skipped) for store %s (%s).",
             "Grouping" if apply else "Dry run: would group",
             changed,
@@ -205,7 +245,6 @@ async def main(apply: bool) -> None:
             store.id,
             store.name,
         )
-        _report_undecided()
         _report_duplicates(all_products)
 
         if apply:
