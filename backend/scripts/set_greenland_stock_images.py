@@ -28,6 +28,17 @@ must stay credited wherever these images are shown:
 #     73  Roasted peanut     Roasted peanuts or Nzungu dzakakangiwa.jpg     CC BY-SA 4.0
 #    102  Roast kadala       Leblebi.jpg                                    Public domain
 
+Added 2026-09-25, with authors (CC BY and CC BY-SA require crediting them):
+#     id  product        Commons file                               licence       author
+#     18  Rava           Sa semolina far.jpg                        CC BY-SA 3.0  Sanjay ach
+#     30  V jeerakam     Fennel seeds 01.jpg                        CC BY-SA 4.0  NanaYawBotar
+#     35  Salt           Comparison of Table Salt with Kitchen Salt CC BY-SA 4.0  Lexlex
+#     38  Milk           Glass_of_Milk_(33657535532).jpg            CC BY 2.0     NIAID
+#     49  Robest         Cavendish Banana DS.jpg                    CC BY-SA 3.0  Augustus Binu : flickr
+#     61  Mathan         Pumpkin in farmers' market in Chandigarh.j CC BY-SA 4.0  Sarbjit Bahga
+#    104  Yellow mixture Bombaymix.jpg                              Public domain No machine-readable author provided. J.P
+#    111  Waste cover    Black garbage bag.jpg                      Public domain Wiki Farazi
+
 Products are matched by id and the current name is checked too, so a stale id
 never overwrites the wrong product. Products not listed here keep their image.
 
@@ -79,6 +90,70 @@ IMAGES: dict[int, tuple[str, str]] = {
     60: ('Vellari', '60-vellari-cucumber.webp'),
     73: ('Roasted peanut', '73-roastedpeanut.webp'),
     102: ('Roast kadala', '102-roastkadala.webp'),
+    18: ('Rava', '18-rava-semolina.webp'),
+    30: ('V jeerakam', '30-vjeerakam-fennel.webp'),
+    35: ('Salt', '35-salt.webp'),
+    38: ('Milk', '38-milk.webp'),
+    49: ('Robest', '49-robest-banana.webp'),
+    61: ('Mathan', '61-mathan-pumpkin.webp'),
+    104: ('Yellow mixture', '104-yellow-mixture.webp'),
+    111: ('Waste cover', '111-waste-cover.webp'),
+}
+
+
+# Products still showing a Wikimedia image hotlinked by an older seeding script.
+# Reviewed one by one on 2026-09-25 and every one was wrong: fourteen products
+# shared one photo of a supermarket shelf, Whisper and Pampers showed a
+# vegetable stall, Tide and More Light showed a box of a different detergent
+# brand, and "Olavada" showed a monkey. A wrong photo misleads a shopper more
+# than the placeholder does, so these are cleared until a correct image exists.
+# Only a Wikimedia URL is ever cleared — never a photo in our own buckets.
+# product id -> expected current name
+CLEAR: dict[int, str] = {
+    10: 'Vanpayar',
+    20: 'Pinnak',
+    24: 'Kola Jocker',
+    32: 'Saboonari',
+    34: 'Layermash',
+    39: 'Richmilk',
+    41: 'Sambaram',
+    42: 'Milma kattimoru',
+    70: 'Milma palada',
+    71: 'Kantarikarum (bakery',
+    72: 'Poolakolly',
+    74: 'Nicering',
+    75: 'Masal biscuit',
+    76: 'Olavada',
+    77: 'Mulla soap powderkg',
+    78: 'Mullasoap powder',
+    79: 'Mulla lightbar',
+    80: 'Mulla bar 200g',
+    81: 'Sunwheel1.4 kg',
+    84: 'Seven o clocksterling razer',
+    85: 'Whisper choice xl 18',
+    86: 'Whisper choice xl 6s',
+    87: 'Whisper Choice Ultra6s',
+    88: 'Whisper Choice ONXXL 6S',
+    91: 'TideIR₹10',
+    93: 'Pampers xl',
+    94: 'Pampers M 2s',
+    95: 'Pampers 2s MD',
+    96: 'Pampers LG2s',
+    97: 'Thakkalinurukk',
+    98: 'Polo',
+    100: '6 number',
+    101: 'Varavu kadala',
+    103: 'Poola round',
+    106: 'Dispossible glass 150ml',
+    107: 'SAS Leaf',
+    108: 'Newsprint',
+    109: 'Silver cover8*10',
+    110: 'Guava glass',
+    112: 'Blue cover30*40',
+    115: 'Exo Safai Steel',
+    116: 'More light bar',
+    117: 'More light detergent 4KG',
+    118: '3Roses',
 }
 
 
@@ -98,7 +173,7 @@ async def main(apply: bool) -> None:
             p.id: p
             for p in (
                 await session.execute(
-                    select(Product).where(Product.store_id == store_id, Product.id.in_(IMAGES))
+                    select(Product).where(Product.store_id == store_id, Product.id.in_(set(IMAGES) | set(CLEAR)))
                 )
             ).scalars()
         }
@@ -121,10 +196,26 @@ async def main(apply: bool) -> None:
             product.image_url = url
             changed += 1
 
+        cleared = 0
+        for pid, expected_name in CLEAR.items():
+            product = products.get(pid)
+            if product is None or _norm(product.name) != _norm(expected_name):
+                logger.warning("SKIP clear id=%s: found %r, expected %r",
+                               pid, product.name if product else None, expected_name)
+                continue
+            url = product.image_url or ""
+            if "wikimedia.org" not in url and "wikipedia.org" not in url:
+                continue  # already cleared, or now a real photo: leave it alone
+            logger.info("%s id=%-4s %-24s (wrong Wikimedia image)",
+                        "CLEAR" if apply else "WOULD CLEAR", pid, product.name)
+            product.image_url = None
+            cleared += 1
+
         if apply:
             await session.commit()
         else:
             await session.rollback()
+        logger.info("%s %d wrong Wikimedia images.", "Cleared" if apply else "Dry run: would clear", cleared)
         logger.info(
             "%s %d product images (%d skipped) for store %s (%s).",
             "Updated" if apply else "Dry run: would update",
