@@ -80,6 +80,66 @@ GROUPS: dict[int, tuple[str, str, str]] = {
     # Exo bar, sold by price point rather than weight.
     113: ("Exobar₹5", "Exo Bar", "₹5"),
     114: ("Exo bar ₹30", "Exo Bar", "₹30"),
+    # ── Added 2026-09-25, from the batch imported by import_greenland_new_items.py.
+    # Several are still inactive (no price yet); grouping them now means each
+    # joins its card the moment it is switched on.
+    # Britannia Marie Gold
+    425: ('MARIE GOLD 74GM 96PK', 'Britannia Marie Gold', '74g'),
+    422: ('MARIE GOLD 152.5GM 48PK', 'Britannia Marie Gold', '152.5g'),
+    423: ('MARIE GOLD 200GM 30PK', 'Britannia Marie Gold', '200g'),
+    424: ('MARIE GOLD 250GM 36PK', 'Britannia Marie Gold', '250g'),
+    # Maggi Masala Noodles
+    400: ('MAGGI RS 15', 'Maggi Masala Noodles', '₹15'),
+    399: ('MAGGI RS 30', 'Maggi Masala Noodles', '₹30'),
+    401: ('MAGGI 24PC RS 60', 'Maggi Masala Noodles', '₹60'),
+    # 7UP
+    412: ('SEVEN UP 250 ML', '7UP', '250ml'),
+    394: ('400ML 7UP RS 20', '7UP', '400ml'),
+    411: ('7UP 1.25L PET 15*R', '7UP', '1.25L'),
+    # Comfort Fabric Conditioner
+    298: ('Comfort Blue 18ml South Ed', 'Comfort Fabric Conditioner', 'Blue 18ml'),
+    301: ('Comfort Fab Conditioner Pink 210ml New', 'Comfort Fabric Conditioner', 'Pink 210ml'),
+    299: ('Comfort Fab Con Blue 430ml South', 'Comfort Fabric Conditioner', 'Blue 430ml'),
+    300: ('Comfort Fab Con Green 860ml New', 'Comfort Fabric Conditioner', 'Green 860ml'),
+    # Slice Mango
+    415: ('SLICE 250ML PET', 'Slice Mango', '250ml'),
+    414: ('SLICE MANGO 600ML', 'Slice Mango', '600ml'),
+    # Sunfeast Glucose Biscuits
+    372: ('Sunfeast Glucose Biscuits 88g', 'Sunfeast Glucose Biscuits', '88g'),
+    374: ('Sunfeast Glucose Biscuits 256g', 'Sunfeast Glucose Biscuits', '256g'),
+    # Horlicks Biscuits
+    383: ('Horlicks Plain Biscuit 35g', 'Horlicks Biscuits', '35g'),
+    382: ('Horlicks Plain Biscuit 150g', 'Horlicks Biscuits', '150g'),
+    119: ('Biscuit Horlicks plain 300g', 'Horlicks Biscuits', '300g'),
+    # Dove Serum Bar
+    303: ('Dove Serum Beauty Bar 50g', 'Dove Serum Bar', '50g'),
+    302: ('Dove Serum Bar 100g', 'Dove Serum Bar', '100g'),
+    # Vim Dishwash Gel
+    318: ('Vim Drp DW Lmn Act Gel 115ml CP', 'Vim Dishwash Gel', '115ml'),
+    320: ('Vim Liquid 190ml Pouch', 'Vim Dishwash Gel', '190ml pouch'),
+    319: ('Vim Drp Ylw DW Btl 250ml Atvgel CP', 'Vim Dishwash Gel', '250ml'),
+    317: ('Vim Drp Dishwash Active Gel Yellow 500ml', 'Vim Dishwash Gel', '500ml'),
+    # LG Kayam
+    343: ('LG Kayam 60gm', 'LG Kayam', '60g'),
+    322: ('LG Kayam 100gm', 'LG Kayam', '100g'),
+    # Yippee Magic Masala Noodles
+    377: ('Yippee Magic Msl Noodles 70g Sprinkpr', 'Yippee Magic Masala Noodles', '70g'),
+    378: ('Yippee Magic Masala Noodles 140g', 'Yippee Magic Masala Noodles', '140g'),
+    # Vim Bar
+    315: ('Vim 145g (Up to 30% Free)', 'Vim Bar', '145g'),
+    316: ('Vim Bar FW 275g', 'Vim Bar', '275g'),
+    # Surf Excel Easy Wash
+    314: ('Surf XL EW 70g 6T', 'Surf Excel Easy Wash', '70g'),
+    310: ('SFXL EW 1kg Cntrs S BVI', 'Surf Excel Easy Wash', '1kg'),
+    # Dettol Antiseptic Liquid
+    345: ('Dettol 60ml MRP-45.63 New', 'Dettol Antiseptic Liquid', '60ml'),
+    346: ('Dettol 125ml MRP-91.33', 'Dettol Antiseptic Liquid', '125ml'),
+    # NutriChoice Thin Arrowroot
+    429: ('NC THIN ARROWROOT 139GM 60PK', 'NutriChoice Thin Arrowroot', '139g'),
+    430: ('NC THIN ARROWROOT 300GM 16PK', 'NutriChoice Thin Arrowroot', '300g'),
+    # Pepsi
+    413: ('PEPSI COLA 250 ml', 'Pepsi', '250ml'),
+    417: ('PEPSI CAN 300ML', 'Pepsi', '300ml can'),
 }
 
 # Decided by the shop on 2026-09-25: these are DIFFERENT PRODUCTS, not sizes of
@@ -205,8 +265,10 @@ async def main(apply: bool) -> None:
         changed = skipped = 0
         for pid, (expected_name, group, label) in GROUPS.items():
             product = by_id.get(pid)
-            if product is None or not product.is_active:
-                logger.warning("SKIP id=%s (%s): not an active product in store %s", pid, expected_name, store.id)
+            # Inactive is fine: a group only shows its live sizes, and a size that
+            # is switched on later joins its card by itself.
+            if product is None:
+                logger.warning("SKIP id=%s (%s): not found in store %s", pid, expected_name, store.id)
                 skipped += 1
                 continue
             if _norm(product.name) != _norm(expected_name):
