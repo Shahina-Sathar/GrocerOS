@@ -28,6 +28,13 @@ services:
       WHATSAPP_PLATFORM_ENABLED: ${WHATSAPP_PLATFORM_ENABLED:-false}
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
+      # Payment gateway. Off unless explicitly set, so a half-configured
+      # deploy cannot start taking money. Per-store Cashfree keys live
+      # encrypted in store_payment_configs, not here.
+      PAYMENTS_PLATFORM_ENABLED: ${PAYMENTS_PLATFORM_ENABLED:-false}
+      # Where Cashfree should send webhooks — must be the externally
+      # reachable host, since they call it from outside.
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
       GCS_BUCKET_NAME: ${GCS_BUCKET_NAME:-}
       GCS_CREDENTIALS_FILE: ${GCS_CREDENTIALS_FILE:-}
     networks:
