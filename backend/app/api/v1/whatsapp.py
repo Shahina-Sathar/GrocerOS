@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -19,6 +22,34 @@ from app.services.whatsapp_webhook_service import handle_webhook_payload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Meta signs every webhook POST with the app secret and sends the digest here.
+SIGNATURE_HEADER = "X-Hub-Signature-256"
+
+
+def signature_is_valid(raw_body: bytes, header_value: str | None, app_secret: str) -> bool:
+    """Whether `header_value` is Meta's HMAC of exactly these body bytes.
+
+    Meta sends ``sha256=<hex digest>``, the digest being HMAC-SHA256 of the raw
+    request body keyed by the app secret. It has to be checked against the bytes
+    as received: re-serialising the parsed JSON reorders keys and changes
+    whitespace, so the digest would never match.
+    """
+    if not header_value or not app_secret:
+        return False
+    algorithm, _, received = header_value.partition("=")
+    if algorithm != "sha256":
+        return False
+    # Header values decode as latin-1, and compare_digest raises TypeError on
+    # anything non-ASCII — so reject what cannot be a hex digest up front
+    # rather than letting a hostile header turn into a 500.
+    if len(received) != hashlib.sha256().digest_size * 2:
+        return False
+    if any(char not in "0123456789abcdefABCDEF" for char in received):
+        return False
+    expected = hmac.new(app_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    # Constant-time: a plain == leaks how much of the digest matched.
+    return hmac.compare_digest(expected, received.lower())
 
 
 @router.get("/webhook")
@@ -52,15 +83,44 @@ async def receive_webhook(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
-    """Receive incoming WhatsApp messages — route by phone_number_id in the payload."""
-    # Platform-level kill switch
+    """Receive incoming WhatsApp messages — route by phone_number_id in the payload.
+
+    The payload is authenticated by its `X-Hub-Signature-256` HMAC before any of
+    it is believed. That matters because the tenant is chosen by a
+    `phone_number_id` read out of the body: without the signature check, anyone
+    who learned a store's phone_number_id could post messages that the system
+    would act on as if that store's customer had sent them.
+    """
+    # Platform-level kill switch, checked before doing any crypto.
     if not settings.whatsapp_platform_enabled:
         logger.info("WhatsApp platform globally disabled, returning 200 OK")
         return {"status": "ok"}
 
+    # Bytes, not request.json(): the signature covers exactly what Meta sent.
+    raw_body = await request.body()
+
+    app_secret = settings.meta_app_secret
+    if app_secret:
+        if not signature_is_valid(raw_body, request.headers.get(SIGNATURE_HEADER), app_secret):
+            # Deliberately not 200: a rejected payload is never "received".
+            logger.warning("Rejected a WhatsApp webhook with a bad or missing %s", SIGNATURE_HEADER)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook signature"
+            )
+    else:
+        # Fail open rather than take a live integration down on deploy, but say
+        # so every single time, because this is an open door until it is set.
+        logger.warning(
+            "META_APP_SECRET is not set, so this WhatsApp webhook was accepted "
+            "UNVERIFIED. Anyone who knows a phone_number_id can post to this "
+            "endpoint. Set META_APP_SECRET to turn signature checking on."
+        )
+
     try:
-        payload = await request.json()
-    except Exception:
+        payload = json.loads(raw_body)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload")
+    if not isinstance(payload, dict):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload")
 
     logger.debug("WhatsApp webhook received: %s", payload)

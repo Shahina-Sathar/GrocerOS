@@ -82,3 +82,7 @@ frontend/vite.config.d.ts
 
 # Cloudflare wrangler local cache
 .wrangler/
+
+# Backend image tarball produced by the deploy flow (docker save | gzip).
+# ~100MB of build output; it ships by scp, never through git.
+backend.tar.gz
