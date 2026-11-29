@@ -54,6 +54,13 @@ class Sale(TimestampMixin, Base):
     # never run twice for the same order.
     stock_released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Whether the shopkeeper's alert for this order actually got out. The send
+    # path gives up quietly for several reasons and every caller swallows
+    # exceptions, so without this a dropped alert is invisible and the shop
+    # believes it is covered.
+    alert_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    alert_error: Mapped[str | None] = mapped_column(String(200))
+
     # ── Payment gateway (Cashfree) ────────────────────────────────────────────
     # Which aggregator took the money, so a store that switches provider can
     # still have its history read correctly.

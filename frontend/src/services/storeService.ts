@@ -10,6 +10,7 @@ export interface Store {
   open_hour: number;
   close_hour: number;
   notification_phone: string | null;
+  notification_phone_2: string | null;
   storefront_url: string | null;
   upi_id: string | null;
   upi_name: string | null;
@@ -27,6 +28,7 @@ export interface StoreUpdate {
   open_hour?: number;
   close_hour?: number;
   notification_phone?: string | null;
+  notification_phone_2?: string | null;
   storefront_url?: string | null;
   upi_id?: string | null;
   upi_name?: string | null;

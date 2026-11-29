@@ -19,6 +19,7 @@ export function StoreSettingsPage() {
     open_hour: "7",
     close_hour: "0",
     notification_phone: "",
+    notification_phone_2: "",
     storefront_url: "",
     upi_id: "",
     upi_name: "",
@@ -47,6 +48,7 @@ export function StoreSettingsPage() {
         open_hour: String(data.open_hour),
         close_hour: String(data.close_hour),
         notification_phone: data.notification_phone || "",
+        notification_phone_2: data.notification_phone_2 || "",
         storefront_url: data.storefront_url || "",
         upi_id: data.upi_id || "",
         upi_name: data.upi_name || "",
@@ -75,6 +77,7 @@ export function StoreSettingsPage() {
         open_hour: parseInt(form.open_hour, 10),
         close_hour: parseInt(form.close_hour, 10),
         notification_phone: form.notification_phone.trim() || null,
+        notification_phone_2: form.notification_phone_2.trim() || null,
         storefront_url: form.storefront_url.trim() || null,
         upi_id: form.upi_id.trim() || null,
         upi_name: form.upi_name.trim() || null,
@@ -319,16 +322,43 @@ export function StoreSettingsPage() {
             personal number, not the WhatsApp Business API number.
           </p>
 
-          <div>
-            <input
-              type="text"
-              maxLength={30}
-              value={form.notification_phone}
-              onChange={(e) => updateField("notification_phone", e.target.value)}
-              className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
-              placeholder="+91 98765 43210"
-              disabled={!isOwnerOrManager}
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Main number
+              </label>
+              <input
+                type="text"
+                maxLength={30}
+                value={form.notification_phone}
+                onChange={(e) => updateField("notification_phone", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="+91 98765 43210"
+                disabled={!isOwnerOrManager}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Second number <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                type="text"
+                maxLength={30}
+                value={form.notification_phone_2}
+                onChange={(e) => updateField("notification_phone_2", e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                placeholder="Leave blank for one alert only"
+                disabled={!isOwnerOrManager}
+              />
+              {/* Each number is a separate WhatsApp conversation, and Meta
+                  bills per conversation - so say so rather than letting the
+                  shop discover it on an invoice. */}
+              <p className="mt-1 text-xs text-slate-500">
+                For a second phone, e.g. whoever is on shift. Every alert is sent
+                to both numbers and billed twice, so leave this empty unless you
+                need the cover.
+              </p>
+            </div>
           </div>
         </section>
 

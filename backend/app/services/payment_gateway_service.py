@@ -158,12 +158,23 @@ async def handle_payment_event(session: AsyncSession, payload: dict) -> str:
         logger.warning("Webhook matched a non-web sale %s", sale.id)
         return f"ignored: sale {sale.id} is not a web order"
 
+    from app.services.order_notification_service import (
+        notify_payment_confirmed,
+        notify_payment_problem,
+    )
+
+    store = await session.get(Store, sale.store_id)
+
     if event["event_type"] != PAYMENT_SUCCESS:
         # A failure must not release stock the shopper may still pay for; the
         # existing expiry sweep handles abandonment on its own schedule.
         logger.info("Gateway reported %s for sale %s", event["event_type"], sale.id)
         sale.gateway_payment_id = event["payment_id"]
         await apply_payment_status(session, sale, PAYMENT_STATUS_FAILED)
+        if store is not None:
+            await notify_payment_problem(
+                session, store, sale, "The customer's payment did not go through."
+            )
         return f"sale {sale.id} marked failed"
 
     # Re-verify the amount against our own record. A webhook claiming a
@@ -178,6 +189,16 @@ async def handle_payment_event(session: AsyncSession, payload: dict) -> str:
             received,
             expected,
         )
+        # Security-relevant, and until now it only ever reached a log file.
+        # Someone has to look at this before the order moves.
+        if store is not None:
+            await notify_payment_problem(
+                session,
+                store,
+                sale,
+                f"The gateway reported Rs {received}, but this order is for "
+                f"Rs {expected}. The amounts do not match.",
+            )
         return f"rejected: amount mismatch on sale {sale.id}"
 
     sale.gateway_payment_id = event["payment_id"]
@@ -186,4 +207,9 @@ async def handle_payment_event(session: AsyncSession, payload: dict) -> str:
         sale.payment_utr = str(event["bank_reference"])[:64]
     await apply_payment_status(session, sale, PAYMENT_STATUS_PAID)
     logger.info("Sale %s marked paid by gateway payment %s", sale.id, event["payment_id"])
+    # The strongest signal the system has, and until now it told nobody: the
+    # order flipped to paid in the database and the shop found out only by
+    # opening the admin app and pressing a button.
+    if store is not None:
+        await notify_payment_confirmed(session, store, sale)
     return f"sale {sale.id} marked paid"

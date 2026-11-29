@@ -34,6 +34,7 @@ class StoreRead(BaseSchema):
     open_hour: int
     close_hour: int
     notification_phone: str | None = None
+    notification_phone_2: str | None = None
     storefront_url: str | None = None
     upi_id: str | None = None
     upi_name: str | None = None
@@ -50,6 +51,7 @@ class StoreUpdate(BaseSchema):
     open_hour: int | None = Field(None, ge=0, le=23)
     close_hour: int | None = Field(None, ge=0, le=23)
     notification_phone: str | None = Field(None, max_length=30)
+    notification_phone_2: str | None = Field(None, max_length=30)
     storefront_url: str | None = Field(None, max_length=500)
     upi_id: str | None = Field(None, max_length=100)
     upi_name: str | None = Field(None, max_length=120)

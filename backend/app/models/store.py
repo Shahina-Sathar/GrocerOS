@@ -18,7 +18,10 @@ class Store(TimestampMixin, Base):
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(11, 8))
     open_hour: Mapped[int] = mapped_column(Integer, default=7, nullable=False)
     close_hour: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Where order alerts go. Two numbers so the shop is still reached when one
+    # phone is unattended - typically the owner and whoever is on shift.
     notification_phone: Mapped[str | None] = mapped_column(String(30))
+    notification_phone_2: Mapped[str | None] = mapped_column(String(30))
     # Base URL of the tenant's own storefront/shopping app (no trailing slash).
     # Used for WhatsApp deep links and product catalog links; no domain is
     # hardcoded so every tenant points at its own shop.
