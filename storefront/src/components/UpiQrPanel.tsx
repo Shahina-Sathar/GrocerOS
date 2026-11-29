@@ -6,8 +6,12 @@
  * paying from their own phone does not have. But Google Pay, PhonePe and Paytm
  * can all scan a QR *from the photo gallery* — so saving the image and picking
  * it in the app reaches the same payment, on one device, with the amount
- * already filled in. Since the QR is the transport that actually works for this
- * store (see UPI_INTENT_ENABLED), this is the primary way to pay on mobile.
+ * already filled in. This is the transport known to work on this store's VPA, so
+ * it never goes away — it only steps down.
+ *
+ * While the app picker is being tested above it (see UPI_INTENT_ENABLED) this
+ * takes `tone="secondary"`, because two primary buttons competing on one screen
+ * is worse than one. It leads again on desktop, and if that flag goes back off.
  */
 import { useEffect, useRef, useState } from "react";
 import QRCode from "react-qr-code";
@@ -53,7 +57,16 @@ async function svgToPng(svg: SVGSVGElement): Promise<Blob> {
   });
 }
 
-export function UpiQrPanel({ intent, orderId }: { intent: string; orderId: number }) {
+export function UpiQrPanel({
+  intent,
+  orderId,
+  tone = "primary",
+}: {
+  intent: string;
+  orderId: number;
+  /** "secondary" when something above this is already the primary action. */
+  tone?: "primary" | "secondary";
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [png, setPng] = useState<Blob | null>(null);
   const platform = detectPlatform();
@@ -118,7 +131,7 @@ export function UpiQrPanel({ intent, orderId }: { intent: string; orderId: numbe
             type="button"
             onClick={saveQr}
             disabled={!png}
-            className="btn-primary w-full disabled:opacity-60"
+            className={`${tone === "secondary" ? "btn-secondary" : "btn-primary"} w-full disabled:opacity-60`}
           >
             {canShare ? (
               <Share2 className="h-4 w-4" aria-hidden />

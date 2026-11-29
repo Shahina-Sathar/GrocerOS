@@ -14,23 +14,24 @@
  */
 
 /**
- * Whether to offer UPI deep links at all. Currently **false**, and the reason is
- * worth keeping, because the links themselves are fine:
+ * Whether to offer hand-built UPI deep links. **False, and settled.**
  *
- *   - `gpay://upi/pay` and `phonepe://pay` do open the right app on iOS. The
- *     original "it always opens WhatsApp" bug is genuinely fixed.
- *   - But the apps then *refuse* the payment ("risky" in Google Pay, "receiver
- *     not accepting" in PhonePe), and they refuse a plain link with no `mc`,
- *     `mode` or `tr` too — so our merchant parameters are not the cause.
- *   - Meanwhile the QR code, which encodes the *same* `upi://pay?…` string to
- *     the *same* VPA, completes a payment without complaint.
+ * Google Pay and PhonePe refuse `upi://pay` links to ordinary merchant VPAs as
+ * a matter of payer-app policy. PhonePe says so outright: "As per UPI
+ * guidelines, payment through a link is not allowed for this merchant. Please
+ * scan the merchant's QR code to pay." The link parses correctly first — the
+ * right merchant name and amount are shown — and is then refused.
  *
- * Same payload, two transports, one refused: UPI Intent is not enabled on the
- * store's VPA by its provider. Nothing in this repo can change that, and a
- * button that reliably ends in "risky" costs more trust than it earns.
+ * Proven across four VPAs on four different providers, including one PhonePe
+ * itself issued. So it is not about registration class or bank provisioning:
+ * it is a channel rule, QR allowed and links not. Ruled out along the way:
+ * `mc`, `mode=01` vs `04`, a reused `tr`, iOS schemes vs Android `intent://`,
+ * generic chooser vs app-pinned, and raw `@` vs `%40`.
  *
- * Flip this back to `true` once the provider enables Intent — re-verify first
- * with a ₹1 payment from /pay-test, which is kept for exactly that purpose.
+ * Only a registered payment aggregator can originate a link payment those apps
+ * accept, which is what `services/cashfree.ts` now does. These links stay in
+ * the tree because /pay-test uses them to re-check the policy if it ever
+ * changes — but nothing shipped to a shopper should depend on them.
  */
 export const UPI_INTENT_ENABLED = false;
 
@@ -82,6 +83,17 @@ export const UPI_APPS: UpiApp[] = [
     androidPackage: "in.org.npci.upiapp",
     tile: "bg-brand-50 ring-brand-200",
   },
+  {
+    // The one app observed to complete a payment to this VPA while Intent was
+    // still refused elsewhere, so it earns a tile. `credpay` is CRED's
+    // documented UPI scheme, but the path after it is a guess and untested on a
+    // real install — check the CRED row on /pay-test before trusting this tile.
+    id: "cred",
+    name: "CRED",
+    scheme: "credpay://upi/pay",
+    androidPackage: "com.dreamplug.androidapp",
+    tile: "bg-ink/5 ring-ink/15",
+  },
 ];
 
 /** Google Pay's older scheme, still registered by some installs. */
@@ -91,6 +103,34 @@ export const GPAY_LEGACY_SCHEME = "tez://upi/pay";
 export function upiParams(intent: string): string {
   const q = intent.indexOf("?");
   return q === -1 ? "" : intent.slice(q + 1);
+}
+
+/**
+ * UPI initiation modes — `mode` tells the network *how* the payment was started,
+ * and the value has to match reality:
+ *
+ *   00 default · 01 QR code · 02 secure QR · 03 Bharat QR
+ *   04 intent  · 05 secure intent · 06 NFC · 07 BLE
+ *
+ * The backend emits `mode=01` because the string it builds is rendered as a QR
+ * on the order page, where "01" is true. Every link below is launched by intent
+ * instead, so it must say `04` — claiming a scan that never happened is a
+ * payload/transport mismatch, and the payer's app can decline it behind a
+ * generic message ("exceeded the bank limit", "transaction may be risky").
+ *
+ * The backend cannot decide this: it does not know whether its string will be
+ * scanned or tapped. Whichever side picks the transport owns the mode, which is
+ * why the swap lives here and not there.
+ */
+export const QR_MODE = "01";
+export const INTENT_MODE = "04";
+
+/** The same params with `mode` forced to `mode`, appended if it was absent. */
+export function withMode(params: string, mode: string): string {
+  if (/(^|&)mode=/.test(params)) {
+    return params.replace(/(^|&)mode=[^&]*/, `$1mode=${mode}`);
+  }
+  return params ? `${params}&mode=${mode}` : `mode=${mode}`;
 }
 
 export function detectPlatform(ua: string = navigator.userAgent): Platform {
@@ -105,7 +145,7 @@ export function detectPlatform(ua: string = navigator.userAgent): Platform {
 
 /** A link that opens `app` directly, in the way that works on `platform`. */
 export function appLink(intent: string, app: UpiApp, platform: Platform): string {
-  const params = upiParams(intent);
+  const params = withMode(upiParams(intent), INTENT_MODE);
   if (platform === "android") {
     return `intent://pay?${params}#Intent;scheme=upi;package=${app.androidPackage};end`;
   }
@@ -114,5 +154,6 @@ export function appLink(intent: string, app: UpiApp, platform: Platform): string
 
 /** The generic link: a real app chooser on Android, a lottery on iOS. */
 export function genericLink(intent: string): string {
-  return intent;
+  // Still an intent launch, even though the URL keeps the plain `upi://` scheme.
+  return `upi://pay?${withMode(upiParams(intent), INTENT_MODE)}`;
 }

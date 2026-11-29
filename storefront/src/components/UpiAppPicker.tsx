@@ -16,7 +16,7 @@ import { UPI_APPS, UPI_INTENT_ENABLED, appLink, detectPlatform, genericLink } fr
  * and "copy UPI ID" fallbacks below it stay on screen.
  *
  * Renders nothing at all while `UPI_INTENT_ENABLED` is false — see the note on
- * that flag for why it currently is.
+ * that flag for why it currently is, and what has to happen to change it.
  */
 export function UpiAppPicker({ intent }: { intent: string }) {
   const platform = detectPlatform();
@@ -55,7 +55,7 @@ export function UpiAppPicker({ intent }: { intent: string }) {
       <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Pay using</p>
       {tiles}
       <p className="text-center text-xs text-slate-500">
-        Nothing happened? That app isn't installed — scan the QR above with any UPI app instead.
+        Nothing happened? That app isn't installed — use the QR or UPI ID below instead.
       </p>
     </div>
   );

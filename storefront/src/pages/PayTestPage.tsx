@@ -5,18 +5,20 @@
  * Its job is to answer one question per row: does this scheme open the right
  * app, and does a ₹1 payment to our VPA actually go through?
  *
- * **What it has already told us.** On iOS the per-app schemes do open the right
- * app — so the old "everything goes to WhatsApp" bug is fixed — but Google Pay
- * and PhonePe then refuse the payment, even for the plain link these rows build
- * (no `mc`, `mode` or `tr`). The QR on the order page carries the *same*
- * payload to the *same* VPA and is paid without complaint. Same payload, two
- * transports, one refused: UPI Intent is not enabled on the store's VPA. Hence
- * UPI_INTENT_ENABLED is false and the shipped order page leads with the QR.
+ * **What it has already told us.** The per-app schemes do open the right app, on
+ * both platforms — the old "everything goes to WhatsApp" bug is fixed — but
+ * Google Pay and PhonePe then refuse the payment, even for the plain link these
+ * rows build (no `mc`, `mode` or `tr`). The QR on the order page carries the
+ * *same* payload to the *same* VPA and is paid without complaint. Same payload,
+ * two transports, one refused: UPI Intent is not enabled on the store's VPA.
+ * Re-tested on iOS on 2026-09-30 after the provider was asked to enable it —
+ * Google Pay still refused with "transaction may be risky".
  *
  * Keep this page. It is how to re-verify — with a real ₹1 payment — once the
- * provider enables Intent, before flipping that flag back on. Typing a personal
- * UPI ID into the field below is also the quickest way to confirm the VPA is
- * the variable: if a personal ID accepts the payment, the links are fine.
+ * provider enables Intent, before flipping UPI_INTENT_ENABLED back on. Typing a
+ * personal UPI ID into the field below is also the quickest way to confirm the
+ * VPA is the variable: if a personal ID accepts the payment, the links are fine.
+ * That test has still not been run, and it is the one that would settle it.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -58,6 +60,17 @@ export function PayTestPage() {
     `&am=${encodeURIComponent(amount)}` +
     `&cu=INR&tn=${encodeURIComponent("UPI link test")}`;
 
+  // Google Pay is the app that fails, so the matrix below goes through it. Use
+  // the form that actually opens it on this platform: intent:// pins a package
+  // on Android, and only the custom scheme reaches a chosen app on iOS.
+  const gpay = UPI_APPS.find((a) => a.id === "gpay");
+  const gpayLink = (query: string): string => {
+    if (!gpay) return `upi://pay?${query}`;
+    return platform === "android"
+      ? `intent://pay?${query}#Intent;scheme=upi;package=${gpay.androidPackage};end`
+      : `${gpay.scheme}?${query}`;
+  };
+
   const rows: Array<{ label: string; url: string; note?: string }> = [
     { label: "Generic upi:// (app chooser)", url: `upi://pay?${qs}`, note: "Android shows a chooser. On iOS this is the one that wrongly opens WhatsApp." },
     ...UPI_APPS.map((a) => ({
@@ -71,6 +84,22 @@ export function PayTestPage() {
       url: `intent://pay?${qs}#Intent;scheme=upi;package=${a.androidPackage};end`,
       note: "Android only — does nothing on iOS.",
     })),
+    // ── mode / mc matrix ────────────────────────────────────────────────────
+    // The rows above send neither `mode` nor `mc`. These four add them back one
+    // at a time, through Google Pay, so a decline can be pinned on a specific
+    // parameter instead of the whole payload. `mode` is the initiation mode:
+    // 01 = QR code, 04 = intent. A tapped link is an intent, so 01 claims a scan
+    // that never happened — which is what the live order page has been sending.
+    ...([
+      { suffix: "&mode=04", label: "mode=04 (intent) — the corrected value" },
+      { suffix: "&mode=01", label: "mode=01 (QR) — control, what shipped before" },
+      { suffix: "&mode=04&mc=5411", label: "mode=04 + mc=5411 (declares a merchant)" },
+      { suffix: "&mode=04&tr=PayTest" + Date.now(), label: "mode=04 + a fresh unique tr" },
+    ].map((v) => ({
+      label: `Google Pay — ${v.label}`,
+      url: gpayLink(`${qs}${v.suffix}`),
+      note: `Compare against the plain Google Pay row above — only this changes.`,
+    }))),
   ];
 
   return (
@@ -86,11 +115,13 @@ export function PayTestPage() {
         refused.
       </p>
       <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-        <span className="font-bold">Known result:</span> the apps open, then refuse the payment,
-        while the order-page QR carrying the same payload is accepted — so UPI Intent is not enabled
-        on the store's VPA. Deep links are switched off in the live order page until that changes.
-        Put a <span className="font-semibold">personal</span> UPI ID in the field below to confirm
-        the VPA is the only variable.
+        <span className="font-bold">Known result:</span> the app opens, then refuses the payment
+        ("risky" / "receiver not accepting"), while the order-page QR carrying the same payload is
+        accepted — so UPI Intent is not enabled on the store's VPA. Still true as of 2026-09-30. On
+        iOS the <span className="font-semibold">Android intent://</span> rows do nothing by design,
+        and a row that opens nothing means that app is not installed. Put a{" "}
+        <span className="font-semibold">personal</span> UPI ID in the field above to confirm the VPA
+        is the only variable — that test has not been run yet.
       </p>
 
       <div className="card mt-6 grid gap-3 p-5">
