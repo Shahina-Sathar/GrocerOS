@@ -1,8 +1,26 @@
 from decimal import Decimal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.common import BaseSchema
+from app.utils.upi import vpa_problem
+
+
+def _check_vpa(value: str | None) -> str | None:
+    """Reject a UPI address that would corrupt the links built from it.
+
+    Cleared in the admin form arrives as "", which means "no UPI payee" rather
+    than an invalid one, so it normalises to None alongside the real checks.
+    """
+    if value is None:
+        return None
+    trimmed = value.strip()
+    if not trimmed:
+        return None
+    problem = vpa_problem(trimmed)
+    if problem is not None:
+        raise ValueError(f"UPI ID {problem}")
+    return trimmed
 
 
 class StoreRead(BaseSchema):
@@ -37,3 +55,5 @@ class StoreUpdate(BaseSchema):
     upi_name: str | None = Field(None, max_length=120)
     logo_url: str | None = Field(None, max_length=500)
     tagline: str | None = Field(None, max_length=200)
+
+    _validate_upi_id = field_validator("upi_id")(_check_vpa)
