@@ -67,6 +67,15 @@ class SaleRead(BaseSchema):
     payment_utr: str | None = None
     payment_claimed_at: datetime | None = None
     paid_at: datetime | None = None
+    # Whether the shopkeeper's alert for this order actually got out. Shown in
+    # the admin so a dropped alert is noticed on screen rather than when a
+    # customer rings up asking where their groceries are.
+    alert_sent_at: datetime | None = None
+    alert_error: str | None = None
+    # Set only when a payment gateway confirmed the money. Lets the admin say
+    # "confirmed, nothing to check" instead of asking the shopkeeper to verify
+    # a reference the customer typed in themselves.
+    gateway_payment_id: str | None = None
     items: list[SaleItemRead]
 
 
@@ -78,3 +87,21 @@ class SaleReturnItem(BaseSchema):
 class SaleReturnCreate(BaseSchema):
     items: list[SaleReturnItem] = Field(min_length=1)
     reason: str = Field(min_length=1, max_length=500)
+
+
+class WebOrdersRead(BaseSchema):
+    """What the admin app polls for: the web orders plus what to badge.
+
+    Counts are computed server-side so the client does not have to hold every
+    order to know how many need attention.
+    """
+
+    orders: list[SaleRead]
+    # Orders where someone has to act now: paid or owed at the door, not yet
+    # delivered. Orders still waiting for payment are excluded on purpose.
+    needs_attention: int
+    # Highest order id in the list. The client compares it against the last one
+    # it saw, so the new-order chime fires once per order, not on every poll.
+    latest_order_id: int
+    # Orders whose WhatsApp alert never got out.
+    alerts_failed: int

@@ -12,6 +12,7 @@ import { Product, ApiProduct } from "../types/product";
 import { Category } from "../types/category";
 import { Unit } from "../types/unit";
 import { whatsappOrderService } from "../services/whatsappOrderService";
+import { useWebOrderAlerts } from "../hooks/useWebOrderAlerts";
 
 interface CartItem {
   product: Product;
@@ -54,8 +55,11 @@ export function BillingPage() {
   const [isLoadingWhatsapp, setIsLoadingWhatsapp] = useState(false);
 
   // Web storefront orders
-  const [webOrders, setWebOrders] = useState<Sale[]>([]);
-  const [isLoadingWeb, setIsLoadingWeb] = useState(false);
+  // Web orders come from the polling hook, not local state, so the list and
+  // the badge can never disagree.
+  const webAlerts = useWebOrderAlerts();
+  const webOrders = webAlerts.orders;
+  const isLoadingWeb = webAlerts.isLoading;
 
   // Invoice view
   const [lastSale, setLastSale] = useState<Sale | null>(null);
@@ -231,17 +235,11 @@ export function BillingPage() {
   };
 
   const loadWebOrders = async () => {
-    setIsLoadingWeb(true);
-    setError("");
-    try {
-      const all = await saleService.getAll(200);
-      setWebOrders(all.filter((s) => s.order_source === "web"));
-      setViewMode("web");
-    } catch (err) {
-      setError(getApiError(err));
-    } finally {
-      setIsLoadingWeb(false);
-    }
+    // The hook already polls, so opening the tab just refreshes immediately
+    // and clears the badge rather than fetching the world again.
+    setViewMode("web");
+    webAlerts.markSeen();
+    await webAlerts.refresh();
   };
 
   const updateWebPayment = async (saleId: number, paymentStatus: string) => {
@@ -249,9 +247,9 @@ export function BillingPage() {
     setSuccess("");
     try {
       await saleService.updatePaymentStatus(saleId, paymentStatus);
-      setWebOrders((prev) =>
-        prev.map((o) => (o.id === saleId ? { ...o, payment_status: paymentStatus } : o))
-      );
+      // Re-read rather than patch locally: the poll is the authority and
+      // would overwrite an optimistic edit within the half minute anyway.
+      await webAlerts.refresh();
       setSuccess(`Order #${saleId} payment marked as "${paymentStatus}"`);
     } catch (err) {
       setError(getApiError(err));
@@ -263,9 +261,9 @@ export function BillingPage() {
     setSuccess("");
     try {
       await whatsappOrderService.updateDeliveryStatus(saleId, status);
-      setWebOrders((prev) =>
-        prev.map((o) => (o.id === saleId ? { ...o, delivery_status: status } : o))
-      );
+      // Re-read rather than patch locally: the poll is the authority and
+      // would overwrite an optimistic edit within the half minute anyway.
+      await webAlerts.refresh();
       setSuccess(`Order #${saleId} marked as "${status}"`);
     } catch (err) {
       setError(getApiError(err));
@@ -341,7 +339,23 @@ export function BillingPage() {
           onClick={loadWebOrders}
         >
           Web Orders
+          {webAlerts.needsAttention > 0 && (
+            <span className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">
+              {webAlerts.needsAttention}
+            </span>
+          )}
         </Button>
+        {/* Silenceable on purpose: an alert nobody can turn off gets the whole
+            tab closed, which loses the badge too. */}
+        <button
+          type="button"
+          onClick={webAlerts.toggleMuted}
+          title={webAlerts.muted ? "Order sound is off" : "Order sound is on"}
+          aria-label={webAlerts.muted ? "Turn order sound on" : "Turn order sound off"}
+          className="rounded-lg border border-slate-300 px-2 py-1 text-sm text-slate-600 hover:bg-slate-50"
+        >
+          {webAlerts.muted ? "🔇" : "🔔"}
+        </button>
       </div>
 
       {/* Mobile cart sticky bar (visible only when cart has items) */}
@@ -766,11 +780,34 @@ export function BillingPage() {
                             mark this order paid
                           </p>
                         )}
-                        {order.payment_utr && (
-                          <p className="mt-1 text-xs font-medium text-amber-700">
-                            💰 Customer says they paid · UPI ref{" "}
-                            <span className="font-mono">{order.payment_utr}</span> — check this in
-                            your UPI app before marking paid
+                        {/* A gateway-confirmed payment was verified by a signed
+                            webhook with the amount checked, so asking the
+                            shopkeeper to go and look would waste their time.
+                            A customer-typed reference still needs checking. */}
+                        {order.gateway_payment_id ? (
+                          <p className="mt-1 text-xs font-medium text-emerald-700">
+                            ✅ Payment confirmed by the gateway — nothing to check
+                            {order.payment_utr && (
+                              <>
+                                {" "}· ref <span className="font-mono">{order.payment_utr}</span>
+                              </>
+                            )}
+                          </p>
+                        ) : (
+                          order.payment_utr && (
+                            <p className="mt-1 text-xs font-medium text-amber-700">
+                              💰 Customer says they paid · UPI ref{" "}
+                              <span className="font-mono">{order.payment_utr}</span> — check this in
+                              your UPI app before marking paid
+                            </p>
+                          )
+                        )}
+                        {/* The WhatsApp alert for this order never got out, so
+                            nobody was told unless they happened to look here. */}
+                        {order.alert_error && (
+                          <p className="mt-1 text-xs font-medium text-red-700">
+                            ⚠️ Alert not delivered ({order.alert_error}) — nobody was messaged
+                            about this order
                           </p>
                         )}
                       </div>

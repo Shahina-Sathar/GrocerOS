@@ -11,10 +11,20 @@ from app.repositories.sale_repository import (
     update_sale_delivery_status,
     update_sale_payment_status,
 )
-from app.schemas.sale import PaymentStatusUpdate, SaleCreate, SaleRead, SaleReturnCreate
+from app.schemas.sale import (
+    PaymentStatusUpdate,
+    SaleCreate,
+    SaleRead,
+    SaleReturnCreate,
+    WebOrdersRead,
+)
 from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
 from app.services.sale_service import create_sale, return_sale_items
-from app.services.storefront_service import apply_payment_status, release_expired_unpaid_orders
+from app.services.storefront_service import (
+    WEB_ORDER_SOURCE,
+    apply_payment_status,
+    release_expired_unpaid_orders,
+)
 
 router = APIRouter()
 
@@ -43,6 +53,59 @@ async def create_sale_endpoint(
     return await create_sale(session, current_user.store_id, sale_in, current_user.id)
 
 
+@router.get("/web", response_model=WebOrdersRead)
+async def read_web_orders(
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Web orders plus the counts the admin app badges on.
+
+    Separate from `GET /sales` because the admin polls this every half minute:
+    fetching 200 rows of mixed POS and web sales and filtering them in the
+    browser wasted the bandwidth and, worse, let web orders fall off the end of
+    the window on a busy counter day.
+
+    The expiry sweep runs here too. There is no scheduler, so before this
+    endpoint existed the stock held by abandoned orders was only ever returned
+    when a human opened the Web Orders tab.
+    """
+    await release_expired_unpaid_orders(session, current_user.store_id)
+    orders = await list_sales(
+        session, current_user.store_id, limit=limit, order_source=WEB_ORDER_SOURCE
+    )
+
+    # "Needs attention" means someone has to do something now: the money is in
+    # (or is owed at the door) and the goods have not gone out. An order still
+    # waiting for payment is deliberately excluded - there is nothing to do but
+    # wait, and badging it would train the shop to ignore the badge.
+    needs_attention = [
+        o
+        for o in orders
+        if o.delivery_status not in ("delivered", "cancelled")
+        and (o.payment_status in ("paid", "claimed") or o.payment_method == "cod")
+    ]
+
+    return {
+        "orders": orders,
+        "needs_attention": len(needs_attention),
+        # Drives the "new order" chime: the client remembers the highest id it
+        # has already seen, so a chime fires once per order and not on a reload.
+        "latest_order_id": max((o.id for o in orders), default=0),
+        "alerts_failed": sum(1 for o in orders if o.alert_error),
+    }
+
+
+@router.get("/whatsapp-orders", response_model=list[SaleRead])
+async def list_whatsapp_orders(
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """List WhatsApp orders for the current store."""
+    return await list_sales(session, current_user.store_id, limit=limit, order_source="whatsapp")
+
+
 @router.get("/{sale_id}", response_model=SaleRead)
 async def read_sale(
     sale_id: int,
@@ -54,16 +117,6 @@ async def read_sale(
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
     return sale
-
-
-@router.get("/whatsapp-orders", response_model=list[SaleRead])
-async def list_whatsapp_orders(
-    limit: int = Query(default=50, ge=1, le=200),
-    session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(get_current_user),
-):
-    """List WhatsApp orders for the current store."""
-    return await list_sales(session, current_user.store_id, limit=limit, order_source="whatsapp")
 
 
 @router.patch("/{sale_id}/delivery-status", response_model=SaleRead)

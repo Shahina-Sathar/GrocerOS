@@ -34,7 +34,23 @@ export interface Sale {
   payment_utr: string | null;
   payment_claimed_at: string | null;
   paid_at: string | null;
+  /** When the shopkeeper's WhatsApp alert for this order was attempted. */
+  alert_sent_at: string | null;
+  /** Why that alert never got out, if it didn't. Null means it was delivered. */
+  alert_error: string | null;
+  /** Set only when a gateway confirmed the payment, so it needs no checking. */
+  gateway_payment_id: string | null;
   items: SaleItemData[];
+}
+
+/** What the admin polls for: the web orders plus the numbers it badges on. */
+export interface WebOrders {
+  orders: Sale[];
+  /** Orders someone must act on now. Excludes orders still awaiting payment. */
+  needs_attention: number;
+  /** Highest order id seen, so the chime fires once per order, not per poll. */
+  latest_order_id: number;
+  alerts_failed: number;
 }
 
 export interface SaleItemInput {
@@ -83,6 +99,12 @@ export const saleService = {
 
   returnItems: async (saleId: number, returnData: SaleReturnCreate): Promise<Sale> => {
     const { data } = await api.post<Sale>(`/sales/${saleId}/return`, returnData);
+    return data;
+  },
+
+  /** Web orders and badge counts. Cheap enough to poll; `getAll` is not. */
+  getWebOrders: async (limit = 50): Promise<WebOrders> => {
+    const { data } = await api.get<WebOrders>("/sales/web", { params: { limit } });
     return data;
   },
 
