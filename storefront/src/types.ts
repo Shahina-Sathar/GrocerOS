@@ -66,6 +66,14 @@ export type PaymentStatus = "pending" | "claimed" | "paid" | "failed" | "refunde
 /** "upi" is paid online before delivery; "cod" is paid to the delivery person. */
 export type PaymentMethod = "upi" | "cod";
 
+/** What the backend returns when it opens a gateway payment for an order. */
+export interface PaymentSession {
+  payment_session_id: string;
+  order_id: number;
+  /** Sandbox keys, so the SDK must be started in sandbox mode too. */
+  is_test_mode: boolean;
+}
+
 export interface Order {
   order_id: number;
   total_amount: number;

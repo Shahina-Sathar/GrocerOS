@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +14,7 @@ from app.repositories.sale_repository import (
 from app.schemas.sale import PaymentStatusUpdate, SaleCreate, SaleRead, SaleReturnCreate
 from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
 from app.services.sale_service import create_sale, return_sale_items
-from app.services.storefront_service import release_expired_unpaid_orders, release_stock_for_sale
+from app.services.storefront_service import apply_payment_status, release_expired_unpaid_orders
 
 router = APIRouter()
 
@@ -105,12 +103,9 @@ async def update_payment_status(
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
 
-    if data.payment_status == "paid" and sale.paid_at is None:
-        sale.paid_at = datetime.now(UTC)
-    elif data.payment_status in ("failed", "refunded"):
-        # The order is not going to be paid, so give back the stock checkout
-        # held for it rather than leaving it stranded.
-        await release_stock_for_sale(session, sale)
+    # Stamping paid_at and returning held stock live in the service, so the
+    # gateway webhook applies exactly the same rules this endpoint does.
+    await apply_payment_status(session, sale, data.payment_status)
 
     await session.commit()
     await session.refresh(sale)

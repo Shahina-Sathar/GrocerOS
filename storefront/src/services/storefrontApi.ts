@@ -1,5 +1,13 @@
 import { STORE_SLUG } from "../config";
-import type { Cart, Category, Order, PaymentMethod, Product, StorefrontStore } from "../types";
+import type {
+  Cart,
+  Category,
+  Order,
+  PaymentMethod,
+  PaymentSession,
+  Product,
+  StorefrontStore,
+} from "../types";
 import api from "./api";
 
 export const storefrontApi = {
@@ -39,6 +47,16 @@ export const storefrontApi = {
 
   getOrder: (orderId: number, token: string) =>
     api.get<Order>(`/storefront/${STORE_SLUG}/orders/${orderId}`, { params: { token } }).then((r) => r.data),
+
+  /** Open a gateway payment for an order; returns the checkout session. */
+  createPaymentSession: (orderId: number, token: string) =>
+    api
+      .post<PaymentSession>(
+        `/payments/${STORE_SLUG}/session`,
+        null,
+        { params: { order_id: orderId, token } }
+      )
+      .then((r) => r.data),
 
   /** Tell the store the shopper has paid, with the reference from their UPI app. */
   claimPayment: (orderId: number, token: string, reference: string) =>

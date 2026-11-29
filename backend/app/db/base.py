@@ -7,6 +7,7 @@ from app.models.product import Product
 from app.models.purchase import Purchase, PurchaseItem
 from app.models.sale import Sale, SaleItem
 from app.models.store import Store
+from app.models.store_payment_config import StorePaymentConfig
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
 from app.models.supplier import Supplier
 from app.models.unit import Unit
@@ -26,6 +27,7 @@ __all__ = [
     "Sale",
     "SaleItem",
     "Store",
+    "StorePaymentConfig",
     "StoreWhatsAppConfig",
     "Supplier",
     "Unit",

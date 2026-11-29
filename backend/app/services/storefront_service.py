@@ -26,6 +26,7 @@ from app.models.product import Product
 from app.models.sale import Sale, SaleItem
 from app.models.store import Store
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
+from app.utils.upi import vpa_problem
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ PAYMENT_STATUS_PENDING = "pending"
 PAYMENT_STATUS_CLAIMED = "claimed"
 PAYMENT_STATUS_PAID = "paid"
 PAYMENT_STATUS_FAILED = "failed"
+PAYMENT_STATUS_REFUNDED = "refunded"
 # Checkout holds stock so two shoppers cannot buy the last item. If nobody ever
 # pays, the hold is returned after this long rather than leaking the stock.
 UNPAID_ORDER_TTL_MINUTES = 120
@@ -365,6 +367,16 @@ def build_upi_intent(store: Store, amount: Decimal, order_id: int) -> str:
     payee = (store.upi_id or "").strip()
     if not payee:
         return ""
+    # Defence in depth: the API rejects these when an admin saves, but rows
+    # predating that check — or written by hand — would corrupt the link here.
+    problem = vpa_problem(payee)
+    if problem is not None:
+        logger.warning(
+            "Store %s has an unusable UPI ID (%s); no payment link generated",
+            store.id,
+            problem,
+        )
+        return ""
     name = quote((store.upi_name or store.name or "Store").encode("utf-8"), safe="")
     amt = f"{float(amount):.2f}"
     note = quote(f"Order #{order_id}".encode(), safe="")
@@ -607,6 +619,37 @@ async def release_stock_for_sale(session: AsyncSession, sale: Sale) -> bool:
     sale.stock_released_at = datetime.now(UTC)
     logger.info("Released held stock for unpaid web order %s", sale.id)
     return True
+
+
+async def apply_payment_status(
+    session: AsyncSession,
+    sale: Sale,
+    payment_status: str,
+) -> Sale:
+    """Set a sale's payment status *and* everything that must follow from it.
+
+    The side effects are the whole point. Marking an order paid has to stamp
+    `paid_at`; marking it failed or refunded has to give back the stock that
+    checkout is holding, or the inventory is stranded. Those two rules used to
+    live inside the admin endpoint, which meant any second writer — a payment
+    gateway webhook, say — would set the status and silently skip them.
+
+    Everything that changes a payment status goes through here instead.
+
+    Does not commit: the caller owns the transaction, because a webhook has
+    other rows to write in the same one.
+    """
+    sale.payment_status = payment_status
+
+    if payment_status == PAYMENT_STATUS_PAID:
+        # Keep the first timestamp: a duplicate webhook must not move it.
+        if sale.paid_at is None:
+            sale.paid_at = datetime.now(UTC)
+    elif payment_status in (PAYMENT_STATUS_FAILED, PAYMENT_STATUS_REFUNDED):
+        # Safe to call more than once — it no-ops once stock_released_at is set.
+        await release_stock_for_sale(session, sale)
+
+    return sale
 
 
 async def release_expired_unpaid_orders(session: AsyncSession, store_id: int) -> int:

@@ -1,12 +1,22 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, Clock, Copy, Hourglass, RefreshCw, Wallet } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  Copy,
+  Hourglass,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import { UpiAppPicker } from "../components/UpiAppPicker";
 import { UpiQrPanel } from "../components/UpiQrPanel";
 import { getApiError } from "../services/api";
+import { openCashfreeCheckout } from "../services/cashfree";
 import { storefrontApi } from "../services/storefrontApi";
 import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
@@ -27,6 +37,19 @@ export function OrderPage() {
     queryFn: () => storefrontApi.getOrder(orderId, token),
     enabled: Number.isFinite(orderId) && !!token,
     refetchInterval: 15000,
+  });
+
+  // Opening the gateway is two steps — our API mints a session, then Cashfree's
+  // SDK takes over and navigates away. Nothing here marks the order paid: only
+  // the verified webhook does that, so a shopper who abandons mid-flow simply
+  // comes back to an order still waiting.
+  const pay = useMutation({
+    mutationFn: async () => {
+      const session = await storefrontApi.createPaymentSession(orderId, token);
+      await openCashfreeCheckout(session.payment_session_id, session.is_test_mode);
+    },
+    onError: (err) =>
+      toast.error(getApiError(err) || "Could not start the payment — try the QR code below"),
   });
 
   const claim = useMutation({
@@ -144,16 +167,38 @@ export function OrderPage() {
             Pay with UPI
           </h2>
           <p className="mt-2 text-center text-xs text-slate-500">
-            Pay{" "}
-            <span className="font-bold text-slate-700">{formatINR(order.total_amount)}</span> — the
-            amount is filled in for you. Your order is confirmed once the store receives it.
+            Pay <span className="font-bold text-slate-700">{formatINR(order.total_amount)}</span>{" "}
+            — the amount is filled in for you.
           </p>
+
+          <div className="mt-5 flex flex-col items-center gap-5">
+            <button
+              type="button"
+              onClick={() => pay.mutate()}
+              disabled={pay.isPending}
+              className="btn-primary w-full disabled:opacity-60"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden />
+              {pay.isPending ? "Opening payment…" : `Pay ${formatINR(order.total_amount)}`}
+            </button>
+            <p className="-mt-3 text-center text-xs text-slate-500">
+              Opens Google Pay, PhonePe, Paytm or any UPI app. Cards and net banking too.
+            </p>
+          </div>
 
           {order.upi_intent ? (
             <div className="mt-5 flex flex-col items-center gap-5">
-              <UpiQrPanel intent={order.upi_intent} orderId={order.order_id} />
-
               <UpiAppPicker intent={order.upi_intent} />
+
+              <p className="w-full border-t border-slate-100 pt-5 text-center text-xs font-bold uppercase tracking-wide text-slate-500">
+                Other ways to pay
+              </p>
+
+              <UpiQrPanel
+                intent={order.upi_intent}
+                orderId={order.order_id}
+                tone="secondary"
+              />
 
               {order.upi_id && (
                 <div className="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">

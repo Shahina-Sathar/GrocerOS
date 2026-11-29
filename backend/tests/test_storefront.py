@@ -57,6 +57,41 @@ def test_build_upi_intent_empty_without_vpa():
     assert build_upi_intent(store, Decimal("10.00"), 1) == ""
 
 
+# `pa` is interpolated raw (see the docstring above), so a URL metacharacter in
+# the stored VPA would silently rewrite the link rather than being escaped. No
+# link at all beats one that charges the wrong amount or drops the payee.
+@pytest.mark.parametrize(
+    "bad_vpa",
+    [
+        "greenland@okbizaxis&am=1.00",  # injects a second amount
+        "greenland@okbizaxis#frag",  # truncates am/cu/tn into a fragment
+        "greenland@okbizaxis\nx",  # pasted newline, also hits the log line
+        "greenland@okbizaxis two",  # embedded space
+        "greenland@okbiz@axis",  # two @, so the payee is ambiguous
+        "greenland-okbizaxis",  # no @ at all
+        "@okbizaxis",  # nothing before the @
+        "greenland@",  # nothing after the @
+    ],
+)
+def test_build_upi_intent_refuses_a_corrupting_vpa(bad_vpa):
+    store = _store(upi_id=bad_vpa)
+    assert build_upi_intent(store, Decimal("10.00"), 1) == ""
+
+
+def test_build_upi_intent_accepts_the_real_greenland_vpa():
+    # A digits-only local part and a long handle are both ordinary; the checks
+    # must not reject the VPA actually in production.
+    store = _store(upi_id="9947885883@okbizaxis", upi_name="GREENLAND SUPER MARK")
+    intent = build_upi_intent(store, Decimal("7.00"), 38)
+    assert intent.startswith("upi://pay?pa=9947885883@okbizaxis&")
+    assert "pn=GREENLAND%20SUPER%20MARK" in intent
+
+
+def test_build_upi_intent_tolerates_surrounding_whitespace():
+    store = _store(upi_id="  greenland@upi  ")
+    assert "pa=greenland@upi&" in build_upi_intent(store, Decimal("1.00"), 1)
+
+
 def test_normalize_phone():
     assert storefront_service._normalize_phone("+91 9947 329927") == "919947329927"
     assert storefront_service._normalize_phone("919947329927") == "919947329927"

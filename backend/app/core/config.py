@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
 
+    # Payment gateway kill switch. Off by default so a half-configured deploy
+    # cannot start taking money; per-store keys live in store_payment_configs.
+    payments_platform_enabled: bool = Field(default=False)
+    # Public origin of this API, used to tell the gateway where to send
+    # webhooks. Must be the externally reachable host, not localhost.
+    public_api_base_url: str = ""
+
     @field_validator("backend_cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: Any) -> str:

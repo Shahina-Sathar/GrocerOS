@@ -39,8 +39,11 @@ class Sale(TimestampMixin, Base):
     # pending -> claimed (shopper says they paid) -> paid | failed | refunded.
     payment_status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     # For web orders this holds the unguessable cart token so the customer can
-    # poll their order without logging in; for PSP-based flows it can hold a
-    # payment reference.
+    # poll their order without logging in. It is the shopper's bearer
+    # credential, NOT a spare field: `get_sale_by_cart_token` authenticates
+    # every public order endpoint against it. A gateway reference written here
+    # would lock the customer out of their own order — gateway identifiers get
+    # their own columns below.
     payment_reference: Mapped[str | None] = mapped_column(String(255))
     # The UPI reference/UTR the shopper reads off their own app after paying.
     # Evidence for the shopkeeper to match against, not proof of payment.
@@ -50,6 +53,20 @@ class Sale(TimestampMixin, Base):
     # Set once the stock held at checkout has been returned, so a release can
     # never run twice for the same order.
     stock_released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # ── Payment gateway (Cashfree) ────────────────────────────────────────────
+    # Which aggregator took the money, so a store that switches provider can
+    # still have its history read correctly.
+    gateway_provider: Mapped[str | None] = mapped_column(String(20))
+    # Our order id as the gateway knows it, for looking a payment up in their
+    # dashboard and for polling status when a webhook never arrives.
+    gateway_order_id: Mapped[str | None] = mapped_column(String(100))
+    # The gateway's own payment id, unique because it is the idempotency key:
+    # webhook delivery is at-least-once, so the same success can arrive twice
+    # and must only ever be applied once. Follows meta_order_reference.
+    gateway_payment_id: Mapped[str | None] = mapped_column(
+        String(100), unique=True, nullable=True
+    )
 
     store: Mapped["Store"] = relationship(back_populates="sales")
     items: Mapped[list["SaleItem"]] = relationship(

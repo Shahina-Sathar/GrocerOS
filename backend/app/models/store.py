@@ -58,3 +58,8 @@ class Store(TimestampMixin, Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    payment_config: Mapped["StorePaymentConfig | None"] = relationship(
+        back_populates="store",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
