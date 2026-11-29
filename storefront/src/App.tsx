@@ -6,6 +6,10 @@ import { CatalogPage } from "./pages/CatalogPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { OrderPage } from "./pages/OrderPage";
 import { PayTestPage } from "./pages/PayTestPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { RefundPage } from "./pages/RefundPage";
+import { ShippingPage } from "./pages/ShippingPage";
+import { TermsPage } from "./pages/TermsPage";
 import { ProductPage } from "./pages/ProductPage";
 import { CartDrawer } from "./components/CartDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -90,6 +94,12 @@ export default function App() {
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/order/:id" element={<OrderPage />} />
+            {/* Required by the payment aggregator, and linked from the footer
+                of every page so a shopper can read them before paying. */}
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/refunds" element={<RefundPage />} />
+            <Route path="/shipping" element={<ShippingPage />} />
             {/* Temporary UPI deep-link diagnostics; not linked from anywhere. */}
             <Route path="/pay-test" element={<PayTestPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
