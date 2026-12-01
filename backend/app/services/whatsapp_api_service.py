@@ -38,6 +38,43 @@ class WhatsAppAPIService:
         }
         return await self._send(payload)
 
+    async def send_template(
+        self,
+        to: str,
+        name: str,
+        body_params: list[str],
+        language: str = "en",
+    ) -> dict[str, Any]:
+        """Send a pre-approved template message.
+
+        Templates are the only way to reach someone outside the 24-hour window
+        Meta opens when *they* message the business. Order alerts go to the
+        shopkeeper, who has no reason to message their own shop's number, so
+        free-form text is usually rejected with error 131047 — and these are
+        the messages a shop most needs to arrive.
+
+        `name`, `language` and the number and order of `body_params` must match
+        the approved template exactly. A mismatch is a rejected send, not a
+        mangled message.
+        """
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to,
+            "type": "template",
+            "template": {
+                "name": name,
+                "language": {"code": language},
+                "components": [
+                    {
+                        "type": "body",
+                        "parameters": [{"type": "text", "text": p} for p in body_params],
+                    }
+                ],
+            },
+        }
+        return await self._send(payload)
+
     async def send_url_button(
         self,
         to: str,

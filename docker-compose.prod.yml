@@ -28,6 +28,10 @@ services:
       WHATSAPP_PLATFORM_ENABLED: ${WHATSAPP_PLATFORM_ENABLED:-false}
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
+      # Send order alerts as Meta-approved templates. Off unless set: a
+      # template only works once approved, and turning this off is the
+      # rollback to free-form text.
+      WHATSAPP_USE_TEMPLATES: ${WHATSAPP_USE_TEMPLATES:-false}
       # Payment gateway. Off unless explicitly set, so a half-configured
       # deploy cannot start taking money. Per-store Cashfree keys live
       # encrypted in store_payment_configs, not here.

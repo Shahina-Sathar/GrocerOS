@@ -169,3 +169,37 @@ async def test_process_message_closed_text_without_storefront():
     api.send_url_button.assert_not_called()
     api.send_catalog_message.assert_not_called()
     api.send_text.assert_awaited_once()
+
+@pytest.mark.asyncio
+async def test_send_template_payload():
+    """The exact shape Meta expects for a template message.
+
+    Order alerts depend on this: a malformed component array is rejected
+    outright, and the rejection is what a shop experiences as silence.
+    """
+    api = WhatsAppAPIService(access_token="tok", phone_number_id="pid", mock_mode=False)
+    with patch.object(api, "_send", new=AsyncMock(return_value={"message_id": "wamid.1"})) as mock_send:
+        await api.send_template(
+            "919947885883", "web_order_paid", ["54", "Rs 7.00", "Asha"], "en"
+        )
+        payload = mock_send.call_args.args[0]
+
+    assert payload["to"] == "919947885883"
+    assert payload["type"] == "template"
+    assert payload["template"]["name"] == "web_order_paid"
+    assert payload["template"]["language"] == {"code": "en"}
+    body = payload["template"]["components"][0]
+    assert body["type"] == "body"
+    assert body["parameters"] == [
+        {"type": "text", "text": "54"},
+        {"type": "text", "text": "Rs 7.00"},
+        {"type": "text", "text": "Asha"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_send_template_is_mocked_out_in_mock_mode():
+    # A store in mock mode must not reach Meta, template or not.
+    api = WhatsAppAPIService(access_token="tok", phone_number_id="pid", mock_mode=True)
+    result = await api.send_template("919947885883", "web_order_paid", ["54"])
+    assert result["mock"] is True

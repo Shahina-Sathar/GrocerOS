@@ -175,7 +175,8 @@ async def test_whatsapp_disabled_is_reported_not_silent(monkeypatch, wired):
 @pytest.mark.asyncio
 async def test_a_delivered_alert_is_stamped_without_an_error(wired, monkeypatch):
     session, _, _ = wired
-    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=True))
+    # No gateway, so a checkout alert is due and its outcome is recorded.
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
     sale = _sale()
     await ons.notify_new_web_order(session, _store(), sale)
     assert sale.alert_sent_at is not None
@@ -186,7 +187,7 @@ async def test_a_delivered_alert_is_stamped_without_an_error(wired, monkeypatch)
 async def test_a_dropped_alert_is_recorded_on_the_order(wired, monkeypatch):
     # Without this the shop has no way to learn the alert never arrived.
     session, _, _ = wired
-    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=True))
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
     sale = _sale()
     await ons.notify_new_web_order(session, _store(notification_phone=None), sale)
     assert sale.alert_sent_at is not None
@@ -218,20 +219,36 @@ async def test_a_messaging_crash_never_escapes(wired, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_gateway_store_is_not_promised_a_customer_claim(wired, monkeypatch):
-    # The old wording promised "when the customer says they've paid", which the
-    # gateway path never sends.
-    session, _, api = wired
-    bodies: list[str] = []
-
-    async def _capture(to, text, **kwargs):
-        bodies.append(text)
-
-    api.send_text = _capture
+async def test_a_gateway_order_sends_no_alert_at_checkout(wired, monkeypatch):
+    # Nothing has been paid yet and the order may never be. Its alert is
+    # notify_payment_confirmed, when the money has actually arrived.
+    session, sent, _ = wired
     monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=True))
+    sale = _sale()
+    await ons.notify_new_web_order(session, _store(), sale)
+    assert sent == []
+    # Nor is it recorded as a failed alert - no alert was due.
+    assert sale.alert_sent_at is None
+    assert sale.alert_error is None
+
+
+@pytest.mark.asyncio
+async def test_a_manual_upi_store_still_alerts_at_checkout(wired, monkeypatch):
+    # The regression that would silence a whole tenant: with no gateway there
+    # is no webhook, so this is the only alert that will ever fire.
+    session, sent, _ = wired
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
     await ons.notify_new_web_order(session, _store(), _sale())
-    assert "says they've paid" not in bodies[0]
-    assert "payment is confirmed" in bodies[0]
+    assert sent == ["919947885883"]
+
+
+@pytest.mark.asyncio
+async def test_a_cod_order_alerts_at_checkout_even_with_a_gateway(wired, monkeypatch):
+    # Nothing to wait for: the shop collects at the door.
+    session, sent, _ = wired
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=True))
+    await ons.notify_new_web_order(session, _store(), _sale(payment_method="cod"))
+    assert sent == ["919947885883"]
 
 
 @pytest.mark.asyncio
@@ -249,6 +266,27 @@ async def test_manual_upi_store_still_gets_the_old_promise(wired, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_payment_problem_records_its_outcome(wired, monkeypatch):
+    # It did not, unlike every other notifier - so an undelivered amount-mismatch
+    # warning left no trace anywhere.
+    session, _, _ = wired
+    sale = _sale()
+    await ons.notify_payment_problem(session, _store(), sale, "The amounts do not match.")
+    assert sale.alert_sent_at is not None
+    assert sale.alert_error is None
+
+
+@pytest.mark.asyncio
+async def test_payment_problem_records_a_failure(wired, monkeypatch):
+    session, _, _ = wired
+    sale = _sale()
+    await ons.notify_payment_problem(
+        session, _store(notification_phone=None), sale, "The amounts do not match."
+    )
+    assert sale.alert_error == "no notification number set"
+
+
+@pytest.mark.asyncio
 async def test_cod_order_is_told_to_collect_at_the_door(wired, monkeypatch):
     session, _, api = wired
     bodies: list[str] = []
@@ -261,3 +299,121 @@ async def test_cod_order_is_told_to_collect_at_the_door(wired, monkeypatch):
     await ons.notify_new_web_order(session, _store(), _sale(payment_method="cod"))
     assert "PAY ON DELIVERY" in bodies[0]
     assert "Collect Rs 7.00 at the door" in bodies[0]
+
+
+# ── Template delivery ─────────────────────────────────────────────────────────
+#
+# Templates exist because Meta only delivers a business-initiated free-form
+# message inside a 24-hour window the recipient opened, and the recipient here
+# is the shopkeeper, who never messages their own shop's number. The parameter
+# order below must match what was approved in WhatsApp Manager exactly.
+
+
+@pytest.fixture
+def templated(wired, monkeypatch):
+    """`wired`, with the template switch on and template sends captured."""
+    session, _, api = wired
+    calls: list[tuple] = []
+
+    async def _send_template(to, name, body_params, language="en"):
+        calls.append((to, name, body_params, language))
+
+    async def _send_text(to, text, **kwargs):
+        calls.append(("TEXT", to, text))
+
+    api.send_template = _send_template
+    api.send_text = _send_text
+    monkeypatch.setattr(ons.settings, "whatsapp_use_templates", True)
+    return session, calls
+
+
+@pytest.mark.asyncio
+async def test_payment_confirmed_sends_the_approved_template(templated, monkeypatch):
+    session, calls = templated
+    sale = _sale(payment_utr="418812345678")
+    await ons.notify_payment_confirmed(session, _store(), sale)
+
+    to, name, params, language = calls[0]
+    assert to == "919947885883"
+    assert name == "web_order_paid"
+    assert language == "en"
+    # id, amount, customer, address, reference - the approved order.
+    assert params == [
+        "54",
+        "Rs 7.00",
+        "Asha (9900000000)",
+        "Padanilam",
+        "418812345678",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_missing_reference_becomes_a_word_not_an_empty_parameter(templated):
+    # Meta rejects an empty parameter, and unlike the free-form message a
+    # template cannot simply leave the line out.
+    session, calls = templated
+    await ons.notify_payment_confirmed(session, _store(), _sale(payment_utr=None))
+    assert calls[0][2][4] == "Not provided"
+
+
+@pytest.mark.asyncio
+async def test_new_order_sends_its_template(templated, monkeypatch):
+    session, calls = templated
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
+    await ons.notify_new_web_order(session, _store(), _sale())
+    to, name, params, _ = calls[0]
+    assert name == "new_web_order"
+    assert len(params) == 5
+    assert params[0] == "54"
+
+
+@pytest.mark.asyncio
+async def test_a_template_goes_to_both_numbers(templated):
+    session, calls = templated
+    store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
+    await ons.notify_payment_confirmed(session, store, _sale())
+    assert [c[0] for c in calls] == ["919947885883", "919900000000"]
+
+
+@pytest.mark.asyncio
+async def test_the_switch_off_still_sends_free_form(wired, monkeypatch):
+    # The rollback: turning the setting off reverts with no other change.
+    session, _, api = wired
+    calls: list[tuple] = []
+
+    async def _send_template(to, name, body_params, language="en"):
+        calls.append(("TEMPLATE", to))
+
+    async def _send_text(to, text, **kwargs):
+        calls.append(("TEXT", to))
+
+    api.send_template = _send_template
+    api.send_text = _send_text
+    monkeypatch.setattr(ons.settings, "whatsapp_use_templates", False)
+    await ons.notify_payment_confirmed(session, _store(), _sale())
+    assert calls == [("TEXT", "919947885883")]
+
+
+@pytest.mark.asyncio
+async def test_alerts_without_a_template_stay_free_form_even_when_on(templated):
+    # payment_problem and payment_claimed have no approved template, so they
+    # must not try to send one and fail.
+    session, calls = templated
+    await ons.notify_payment_problem(session, _store(), _sale(), "Amounts differ.")
+    assert calls[0][0] == "TEXT"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Asha", "Asha"),
+        ("  Asha  ", "Asha"),
+        ("line one\nline two", "line one line two"),  # newlines are rejected by Meta
+        ("tab\there", "tab here"),
+        ("many     spaces", "many spaces"),
+        ("", "Not given"),
+        (None, "Not given"),
+    ],
+)
+def test_parameter_sanitising(raw, expected):
+    assert ons._param(raw) == expected

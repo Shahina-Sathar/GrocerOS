@@ -19,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.encryption import decrypt_value
 from app.models.sale import Sale
 from app.models.store import Store
@@ -76,8 +77,39 @@ def notification_numbers(store: Store) -> list[str]:
     return seen
 
 
-async def _send_to_shopkeeper(session: AsyncSession, store: Store, text: str) -> str | None:
-    """Send `text` to every configured notification number.
+# Meta-approved templates. These names, the language, and the number and order
+# of parameters must match what was approved in WhatsApp Manager exactly — a
+# mismatch is a rejected send, not a mangled message. Every tenant creates
+# templates with these names against their own WhatsApp account.
+TEMPLATE_NEW_ORDER = "new_web_order"
+TEMPLATE_ORDER_PAID = "web_order_paid"
+TEMPLATE_LANGUAGE = "en"
+
+
+def _param(value: object, fallback: str = "Not given") -> str:
+    """One template parameter, in the shape Meta will accept.
+
+    Parameters may not contain newlines, tabs or long runs of spaces, and may
+    not be empty — and unlike free-form text a parameter cannot be left out, so
+    a missing value needs a word rather than nothing.
+    """
+    text = " ".join(str(value).split()) if value is not None else ""
+    return text or fallback
+
+
+async def _send_to_shopkeeper(
+    session: AsyncSession,
+    store: Store,
+    text: str,
+    template: tuple[str, list[str]] | None = None,
+) -> str | None:
+    """Send an alert to every configured notification number.
+
+    `text` is the free-form message. `template` is the approved template and its
+    parameters, used instead when `whatsapp_use_templates` is on — which is how
+    an alert reaches a phone whose 24-hour window is shut. Passing both means
+    turning the setting off reverts to free-form with no other change, so the
+    switch is the rollback.
 
     Returns None on success, or a short reason why nothing was delivered. The
     caller records that against the order, because an alert that silently never
@@ -111,10 +143,15 @@ async def _send_to_shopkeeper(session: AsyncSession, store: Store, text: str) ->
 
     # One number failing must not stop the other: the whole point of having two
     # is that a problem with one phone does not lose the order.
+    use_template = bool(template) and settings.whatsapp_use_templates
+
     failures: list[str] = []
     for number in numbers:
         try:
-            await api.send_text(number, text)
+            if use_template and template is not None:
+                await api.send_template(number, template[0], template[1], TEMPLATE_LANGUAGE)
+            else:
+                await api.send_text(number, text)
         except Exception as exc:
             logger.warning("Alert to %s failed for store %s: %s", number, store.id, exc)
             failures.append(f"{number}: {type(exc).__name__}")
@@ -146,9 +183,23 @@ def _record(sale: Sale, error: str | None) -> None:
 
 
 async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) -> None:
+    """Tell the shop an order arrived — but only when there is nothing to wait for.
+
+    A gateway order is not worth announcing at checkout. The money has not
+    moved, the order may never be paid for, and an alert that often leads
+    nowhere teaches a shop to stop reading alerts. Those stores get one alert
+    instead, when the payment is confirmed, which is the moment that actually
+    means something. The admin's Web Orders badge still shows the order
+    immediately, so nothing is hidden in the meantime.
+
+    Pay-on-delivery is different: there is nothing to wait for, so the shop is
+    told now and collects at the door.
+
+    A store with no gateway is told now too, and this is the case to be careful
+    about — no webhook will ever fire for it, so suppressing this would be the
+    only alert it ever had.
+    """
     try:
-        # The shopkeeper's next action differs completely between these, so
-        # each message ends with the one thing they have to do.
         if sale.payment_method == COD_PAYMENT_METHOD:
             heading = f"🛒 *New online order #{sale.id}* — 💵 PAY ON DELIVERY"
             footer = (
@@ -156,29 +207,43 @@ async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) 
                 f"order paid in GrocerOS."
             )
         elif await _gateway_enabled(session, store):
-            # The gateway confirms the payment itself, so the next message is a
-            # fact rather than the customer's word. Do not promise the old
-            # "when the customer says they've paid" — that never arrives now.
-            heading = f"🛒 *New online order #{sale.id}*"
-            footer = (
-                "You can start picking. We'll message again the moment the "
-                "payment is confirmed — don't hand it over until then."
+            # Nothing is sent and nothing is recorded as failed: the alert for
+            # this order is notify_payment_confirmed, which has not fired yet.
+            logger.debug(
+                "Order %s pays by gateway; holding the alert until payment confirms",
+                sale.id,
             )
+            return
         else:
             heading = f"🛒 *New online order #{sale.id}*"
             footer = (
                 "Waiting for UPI payment. You'll get another message when the "
                 "customer says they've paid."
             )
+        customer = sale.customer_name or "Not given"
+        if sale.customer_phone:
+            customer = f"{customer} ({sale.customer_phone})"
+
         error = await _send_to_shopkeeper(
             session,
             store,
             f"{heading}\n\n"
             f"Total: {_money(sale.total_amount)}\n"
-            f"Customer: {sale.customer_name or 'Not given'}"
-            f"{f' ({sale.customer_phone})' if sale.customer_phone else ''}\n"
+            f"Customer: {customer}\n"
             f"Deliver to: {sale.delivery_address or 'Not given'}\n\n"
             f"{footer}",
+            # Order matches the approved template: id, total, customer,
+            # address, next action.
+            template=(
+                TEMPLATE_NEW_ORDER,
+                [
+                    _param(sale.id),
+                    _param(_money(sale.total_amount)),
+                    _param(customer),
+                    _param(sale.delivery_address),
+                    _param(footer),
+                ],
+            ),
         )
         _record(sale, error)
     except Exception:
@@ -213,17 +278,34 @@ async def notify_payment_confirmed(session: AsyncSession, store: Store, sale: Sa
     says exactly that.
     """
     try:
+        customer = sale.customer_name or "Not given"
+        if sale.customer_phone:
+            customer = f"{customer} ({sale.customer_phone})"
+
         error = await _send_to_shopkeeper(
             session,
             store,
             f"✅ *Payment received for order #{sale.id}*\n\n"
             f"Amount: {_money(sale.total_amount)}\n"
-            f"Customer: {sale.customer_name or 'Not given'}"
-            f"{f' ({sale.customer_phone})' if sale.customer_phone else ''}\n"
+            f"Customer: {customer}\n"
             f"Deliver to: {sale.delivery_address or 'Not given'}\n"
             f"{f'Reference: {sale.payment_utr}' if sale.payment_utr else ''}\n\n"
             f"Confirmed by the payment gateway — nothing to check. "
             f"Safe to pack and send.",
+            # Order matches the approved template: id, amount, customer,
+            # address, reference. The reference needs a word rather than an
+            # empty string — a template parameter cannot be blank, and the
+            # free-form version simply omitted the line.
+            template=(
+                TEMPLATE_ORDER_PAID,
+                [
+                    _param(sale.id),
+                    _param(_money(sale.total_amount)),
+                    _param(customer),
+                    _param(sale.delivery_address),
+                    _param(sale.payment_utr, "Not provided"),
+                ],
+            ),
         )
         _record(sale, error)
     except Exception:
@@ -242,7 +324,7 @@ async def notify_payment_problem(
     that only ever reached a log file nobody reads.
     """
     try:
-        await _send_to_shopkeeper(
+        error = await _send_to_shopkeeper(
             session,
             store,
             f"⚠️ *Payment problem on order #{sale.id}*\n\n"
@@ -253,5 +335,10 @@ async def notify_payment_problem(
             f"This order has NOT been marked paid. Check it in GrocerOS before "
             f"handing anything over.",
         )
+        # Recorded like every other alert. This is the one that must not go
+        # missing quietly: if nobody was told about an amount mismatch, the
+        # order page is the only remaining way anyone finds out.
+        _record(sale, error)
     except Exception:
         logger.exception("Failed to send payment-problem alert for sale %s", sale.id)
+        _record(sale, "alert failed unexpectedly")

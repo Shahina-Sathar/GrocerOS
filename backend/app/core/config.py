@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
 
+    # Send order alerts as Meta-approved templates rather than free-form text.
+    # Off by default: a template only works once approved, and the names and
+    # parameter order here must match what was approved exactly. Flipping this
+    # off reverts to free-form instantly, which is the rollback.
+    whatsapp_use_templates: bool = Field(default=False)
+
     # Payment gateway kill switch. Off by default so a half-configured deploy
     # cannot start taking money; per-store keys live in store_payment_configs.
     payments_platform_enabled: bool = Field(default=False)
