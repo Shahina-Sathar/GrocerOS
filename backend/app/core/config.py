@@ -7,6 +7,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     project_name: str = "GrocerOS"
     environment: str = "local"
+    # Nothing configured logging at all, so the root logger kept its default
+    # of WARNING and every logger.info in the backend was discarded. That is
+    # how an order alert could be accepted by Meta, reported undelivered, and
+    # leave no trace of either in production.
+    log_level: str = "INFO"
     secret_key: str = Field(default="change-this-in-production")
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
