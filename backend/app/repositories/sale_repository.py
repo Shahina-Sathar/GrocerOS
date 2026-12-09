@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.sale import Sale
+from app.services import order_status_service
 
 
 async def get_sale(session: AsyncSession, store_id: int, sale_id: int) -> Sale | None:
@@ -38,14 +39,22 @@ async def update_sale_delivery_status(
     sale_id: int,
     delivery_status: str,
     updated_by_id: int,
-) -> Sale | None:
+) -> tuple[Sale | None, bool]:
+    """Move an order to a new fulfilment stage.
+
+    Returns the order and whether this actually changed anything. The caller
+    needs the second value: the shop taps these buttons on a phone, and the
+    same status arriving twice is a double-tap, not a second event - messaging
+    the customer again for it would be a bug they would notice immediately.
+    """
     sale = await get_sale(session, store_id, sale_id)
     if sale is None:
-        return None
-    sale.delivery_status = delivery_status
-    sale.updated_by_id = updated_by_id
+        return None, False
+    changed = order_status_service.advance(sale, delivery_status)
+    if changed:
+        sale.updated_by_id = updated_by_id
     await session.flush()
-    return sale
+    return sale, changed
 
 
 async def update_sale_payment_status(

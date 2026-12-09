@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-from app.services import storefront_service
+from app.services import order_notification_service, storefront_service
 from app.services.storefront_service import build_upi_intent
 
 # ── UPI intent ────────────────────────────────────────────────────────────────
@@ -294,6 +294,15 @@ async def test_checkout_creates_web_sale_and_converts_cart():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # Checkout messages the shop and the customer on the way out. These
+        # tests are about the order it creates, and a bare AsyncMock session
+        # cannot answer the notifiers' queries truthfully - every attribute
+        # comes back as an un-awaited coroutine, which is always truthy, so
+        # the gateway check silently answered "yes" whatever was set up.
+        patch.object(order_notification_service, "notify_new_web_order", new=AsyncMock()),
+        patch.object(
+            order_notification_service, "notify_customer_at_checkout", new=AsyncMock()
+        ),
     ):
         payload = await storefront_service.checkout(session, store, "tok-abc", data)
 
@@ -331,6 +340,15 @@ async def test_checkout_pay_on_delivery_carries_no_upi_payload():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # Checkout messages the shop and the customer on the way out. These
+        # tests are about the order it creates, and a bare AsyncMock session
+        # cannot answer the notifiers' queries truthfully - every attribute
+        # comes back as an un-awaited coroutine, which is always truthy, so
+        # the gateway check silently answered "yes" whatever was set up.
+        patch.object(order_notification_service, "notify_new_web_order", new=AsyncMock()),
+        patch.object(
+            order_notification_service, "notify_customer_at_checkout", new=AsyncMock()
+        ),
     ):
         payload = await storefront_service.checkout(session, store, "tok-cod", data)
 
@@ -367,6 +385,15 @@ async def test_checkout_falls_back_to_upi_for_an_unknown_payment_method():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # Checkout messages the shop and the customer on the way out. These
+        # tests are about the order it creates, and a bare AsyncMock session
+        # cannot answer the notifiers' queries truthfully - every attribute
+        # comes back as an un-awaited coroutine, which is always truthy, so
+        # the gateway check silently answered "yes" whatever was set up.
+        patch.object(order_notification_service, "notify_new_web_order", new=AsyncMock()),
+        patch.object(
+            order_notification_service, "notify_customer_at_checkout", new=AsyncMock()
+        ),
     ):
         payload = await storefront_service.checkout(session, store, "tok-x", data)
 

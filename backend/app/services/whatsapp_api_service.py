@@ -44,6 +44,7 @@ class WhatsAppAPIService:
         name: str,
         body_params: list[str],
         language: str = "en",
+        url_suffix: str | None = None,
     ) -> dict[str, Any]:
         """Send a pre-approved template message.
 
@@ -56,7 +57,31 @@ class WhatsAppAPIService:
         `name`, `language` and the number and order of `body_params` must match
         the approved template exactly. A mismatch is a rejected send, not a
         mangled message.
+
+        `url_suffix` fills in the variable tail of a template whose button is a
+        dynamic URL - the approved template holds the fixed part of the address
+        and this supplies the rest. Pass it only for a template that was
+        approved *with* such a button: sending a button component to a template
+        that has none is rejected outright. Templates without one simply leave
+        it out, which is why it defaults to None.
         """
+        components: list[dict[str, Any]] = [
+            {
+                "type": "body",
+                "parameters": [{"type": "text", "text": p} for p in body_params],
+            }
+        ]
+        if url_suffix:
+            components.append(
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    # Meta indexes buttons by position within the template, as a
+                    # string. There is one button, so it is always "0".
+                    "index": "0",
+                    "parameters": [{"type": "text", "text": url_suffix}],
+                }
+            )
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
@@ -65,12 +90,7 @@ class WhatsAppAPIService:
             "template": {
                 "name": name,
                 "language": {"code": language},
-                "components": [
-                    {
-                        "type": "body",
-                        "parameters": [{"type": "text", "text": p} for p in body_params],
-                    }
-                ],
+                "components": components,
             },
         }
         return await self._send(payload)

@@ -112,9 +112,9 @@ def wired(monkeypatch):
 async def test_sends_to_both_numbers(wired):
     session, sent, _ = wired
     store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
-    error = await ons._send_to_shopkeeper(session, store, "hello")
+    result = await ons._send_to_shopkeeper(session, store, "hello")
     assert sent == ["919947885883", "919900000000"]
-    assert error is None
+    assert result.error is None
 
 
 @pytest.mark.asyncio
@@ -130,10 +130,10 @@ async def test_one_number_failing_still_reaches_the_other(wired):
 
     api.send_text = _flaky
     store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
-    error = await ons._send_to_shopkeeper(session, store, "hello")
+    result = await ons._send_to_shopkeeper(session, store, "hello")
     assert sent == ["919900000000"]
     # Someone was told, so this is not recorded as a failure on the order.
-    assert error is None
+    assert result.error is None
 
 
 @pytest.mark.asyncio
@@ -145,17 +145,17 @@ async def test_every_number_failing_is_reported(wired):
 
     api.send_text = _always_fails
     store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
-    error = await ons._send_to_shopkeeper(session, store, "hello")
-    assert error is not None
-    assert "919947885883" in error
+    result = await ons._send_to_shopkeeper(session, store, "hello")
+    assert result.error is not None
+    assert "919947885883" in result.error
 
 
 @pytest.mark.asyncio
 async def test_no_number_configured_is_reported_not_silent(wired):
     session, sent, _ = wired
-    error = await ons._send_to_shopkeeper(session, _store(notification_phone=None), "hello")
+    result = await ons._send_to_shopkeeper(session, _store(notification_phone=None), "hello")
     assert sent == []
-    assert error == "no notification number set"
+    assert result.error == "no notification number set"
 
 
 @pytest.mark.asyncio
@@ -164,9 +164,9 @@ async def test_whatsapp_disabled_is_reported_not_silent(monkeypatch, wired):
     result = MagicMock()
     result.scalar_one_or_none.return_value = MagicMock(is_whatsapp_enabled=False)
     session.execute = AsyncMock(return_value=result)
-    error = await ons._send_to_shopkeeper(session, _store(), "hello")
+    result = await ons._send_to_shopkeeper(session, _store(), "hello")
     assert sent == []
-    assert error == "WhatsApp not enabled for this store"
+    assert result.error == "WhatsApp not enabled for this store"
 
 
 # ── The outcome is recorded on the order ──────────────────────────────────────
@@ -417,3 +417,77 @@ async def test_alerts_without_a_template_stay_free_form_even_when_on(templated):
 )
 def test_parameter_sanitising(raw, expected):
     assert ons._param(raw) == expected
+
+
+# ── The message id Meta returns ───────────────────────────────────────────────
+#
+# Meta reports a message's real fate - delivered, read, failed - later, keyed
+# only by this id. Without storing it, "we sent something" is all we can ever
+# say, which is what left us guessing at a dashboard counter for an afternoon.
+
+
+@pytest.fixture
+def with_ids(wired):
+    """`wired`, but the send returns a realistic Cloud API response."""
+    session, sent, api = wired
+
+    async def _send_text(to, text, **kwargs):
+        sent.append(to)
+        return {"messages": [{"id": f"wamid.FOR-{to}", "message_status": "accepted"}]}
+
+    api.send_text = _send_text
+    return session, sent, api
+
+
+@pytest.mark.asyncio
+async def test_the_message_id_is_captured(with_ids):
+    session, _, _ = with_ids
+    result = await ons._send_to_shopkeeper(session, _store(), "hello")
+    assert result.message_ids == ["wamid.FOR-919947885883"]
+
+
+@pytest.mark.asyncio
+async def test_both_numbers_ids_are_kept(with_ids):
+    # Either delivery report must be matchable back to the order.
+    session, _, _ = with_ids
+    store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
+    result = await ons._send_to_shopkeeper(session, store, "hello")
+    assert result.message_ids == ["wamid.FOR-919947885883", "wamid.FOR-919900000000"]
+
+
+@pytest.mark.asyncio
+async def test_the_id_is_stored_on_the_order(with_ids, monkeypatch):
+    session, _, _ = with_ids
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
+    sale = _sale()
+    await ons.notify_new_web_order(session, _store(), sale)
+    assert sale.alert_message_id == "wamid.FOR-919947885883"
+
+
+@pytest.mark.asyncio
+async def test_two_ids_are_comma_joined_on_the_order(with_ids, monkeypatch):
+    session, _, _ = with_ids
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
+    sale = _sale()
+    store = _store(notification_phone="9947885883", notification_phone_2="9900000000")
+    await ons.notify_new_web_order(session, store, sale)
+    assert sale.alert_message_id == "wamid.FOR-919947885883,wamid.FOR-919900000000"
+
+
+@pytest.mark.asyncio
+async def test_no_id_when_nothing_was_sent(wired, monkeypatch):
+    session, _, _ = wired
+    monkeypatch.setattr(ons, "_gateway_enabled", AsyncMock(return_value=False))
+    sale = _sale()
+    await ons.notify_new_web_order(session, _store(notification_phone=None), sale)
+    assert sale.alert_message_id is None
+    assert sale.alert_error == "no notification number set"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [None, {}, {"messages": []}, {"messages": [{}]}, "not-a-dict"],
+)
+def test_a_response_without_an_id_is_tolerated(response):
+    # Mock mode returns a different shape, and Meta could change theirs.
+    assert ons._message_id(response) is None

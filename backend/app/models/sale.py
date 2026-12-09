@@ -60,6 +60,31 @@ class Sale(TimestampMixin, Base):
     # believes it is covered.
     alert_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     alert_error: Mapped[str | None] = mapped_column(String(200))
+    # The WhatsApp message id(s) Meta returned, comma-joined when the alert
+    # went to both numbers. Meta reports delivery against this id later, so
+    # without it "sent" and "delivered" can never be joined up.
+    alert_message_id: Mapped[str | None] = mapped_column(String(255), index=True)
+
+    # ── Fulfilment progress ───────────────────────────────────────────────────
+    # When each stage happened. `delivery_status` holds only the latest stage,
+    # so without these the order can say "out for delivery" and nothing can say
+    # when it was accepted - which is the difference between a word and a
+    # timeline the customer can follow. There is no stamp for `pending`:
+    # an order is placed when it is created, and `created_at` records that.
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    packing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    out_for_delivery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Its own column rather than reading `updated_at`, which any later write
+    # to the row would move.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Whether the *customer's* progress update got out, mirroring alert_sent_at
+    # and alert_error above, which cover the shopkeeper's. Only the latest
+    # attempt is kept: an order sends several of these, and the one worth
+    # acting on is the one that just failed.
+    customer_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    customer_alert_error: Mapped[str | None] = mapped_column(String(200))
 
     # ── Payment gateway (Cashfree) ────────────────────────────────────────────
     # Which aggregator took the money, so a store that switches provider can

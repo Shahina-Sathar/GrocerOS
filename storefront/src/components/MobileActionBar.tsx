@@ -1,14 +1,16 @@
 import { Link } from "react-router-dom";
-import { MessageCircle, Phone, ShoppingBag, Store } from "lucide-react";
+import { MessageCircle, PackageSearch, Phone, ShoppingBag, Store } from "lucide-react";
 
 import { useStorefront } from "../hooks/useStorefront";
+import { useTrackedOrders } from "../hooks/useTrackedOrders";
 import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
 import { telHref, whatsappHref } from "../utils/contact";
 
-/** Sticky bottom bar on phones: Call · WhatsApp · Cart. */
+/** Sticky bottom bar on phones: Call · WhatsApp · (Order) · Cart. */
 export function MobileActionBar() {
   const { data: store } = useStorefront();
+  const { active: activeOrders } = useTrackedOrders();
   const itemCount = useCartStore((s) => s.itemCount);
   const subtotal = useCartStore((s) => s.subtotal);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
@@ -38,6 +40,23 @@ export function MobileActionBar() {
           <a href={wa} target="_blank" rel="noopener noreferrer" className={`${side} text-[#0F7A3F]`}>
             <MessageCircle className="h-5 w-5" aria-hidden /> WhatsApp
           </a>
+        )}
+        {/* Only while something is on its way. This bar is four buttons wide at
+            most on a small phone, so a permanent fifth would squeeze the cart -
+            and with no order to follow there would be nothing behind it. */}
+        {activeOrders.length > 0 && (
+          <Link
+            to={`/order/${activeOrders[activeOrders.length - 1].order_id}`}
+            className={`${side} relative`}
+            aria-label={`Track order ${activeOrders[activeOrders.length - 1].order_id}`}
+          >
+            <PackageSearch className="h-5 w-5" aria-hidden /> Order
+            {activeOrders.length > 1 && (
+              <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-accent-400 px-1 text-[10px] font-extrabold text-brand-950">
+                {activeOrders.length}
+              </span>
+            )}
+          </Link>
         )}
         <button
           type="button"

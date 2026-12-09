@@ -60,7 +60,11 @@ export function CheckoutPage() {
       // Remember the token used for this order (its cart is converted after
       // checkout), then clear the cart and establish a fresh active cart so
       // the customer can keep shopping.
-      useCartStore.setState({ orderToken: cartToken, items: [], itemCount: 0, subtotal: 0 });
+      useCartStore.setState({ items: [], itemCount: 0, subtotal: 0 });
+      // Stored against the order id as well, so the shopper can find this
+      // order again after closing the tab - and so placing another order does
+      // not overwrite the token this one is still reachable by.
+      if (cartToken) useCartStore.getState().trackOrder(order.order_id, cartToken);
       try {
         const fresh = await storefrontApi.getOrCreateCart(phoneValue || "");
         useCartStore.getState().applyCart(fresh);

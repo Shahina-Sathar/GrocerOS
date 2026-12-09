@@ -13,6 +13,13 @@ import { Category } from "../types/category";
 import { Unit } from "../types/unit";
 import { whatsappOrderService } from "../services/whatsappOrderService";
 import { useWebOrderAlerts } from "../hooks/useWebOrderAlerts";
+import {
+  DELIVERY_STATUS_COLOR,
+  NEXT_DELIVERY_STATUSES,
+  deliveryActionLabel,
+  deliveryStatusLabel,
+  notifiesCustomer,
+} from "../utils/orderStatus";
 
 interface CartItem {
   product: Product;
@@ -651,20 +658,6 @@ export function BillingPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {whatsappOrders.map((order) => {
-                const statusColor: Record<string, "danger" | "warn" | "default" | "success"> = {
-                  pending: "danger",
-                  accepted: "warn",
-                  ready: "warn",
-                  out_for_delivery: "default",
-                  delivered: "success",
-                  cancelled: "danger",
-                };
-                const statusActions: Record<string, string[]> = {
-                  pending: ["accepted", "cancelled"],
-                  accepted: ["ready", "cancelled"],
-                  ready: ["out_for_delivery"],
-                  out_for_delivery: ["delivered"],
-                };
                 return (
                   <div key={order.id} className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
@@ -694,20 +687,20 @@ export function BillingPage() {
                         )}
                       </div>
                       <div className="shrink-0 text-right">
-                        <Badge variant={statusColor[order.delivery_status] ?? "default"}>
-                          {order.delivery_status.replace(/_/g, " ")}
+                        <Badge variant={DELIVERY_STATUS_COLOR[order.delivery_status] ?? "default"}>
+                          {deliveryStatusLabel(order.delivery_status)}
                         </Badge>
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {(statusActions[order.delivery_status] ?? []).map((action) => (
+                      {(NEXT_DELIVERY_STATUSES[order.delivery_status] ?? []).map((action) => (
                         <button
                           key={action}
                           type="button"
                           className="rounded-md bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
                           onClick={() => updateWhatsappStatus(order.id, action)}
                         >
-                          {action === "out_for_delivery" ? "Out for Delivery" : action.charAt(0).toUpperCase() + action.slice(1)}
+                          {deliveryActionLabel(action)}
                         </button>
                       ))}
                     </div>
@@ -744,12 +737,6 @@ export function BillingPage() {
                   failed: "danger",
                   refunded: "default",
                 };
-                const deliveryActions: Record<string, string[]> = {
-                  pending: ["accepted", "cancelled"],
-                  accepted: ["ready", "cancelled"],
-                  ready: ["out_for_delivery"],
-                  out_for_delivery: ["delivered"],
-                };
                 return (
                   <div key={order.id} className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
@@ -783,8 +770,14 @@ export function BillingPage() {
                         {/* A gateway-confirmed payment was verified by a signed
                             webhook with the amount checked, so asking the
                             shopkeeper to go and look would waste their time.
-                            A customer-typed reference still needs checking. */}
-                        {order.gateway_payment_id ? (
+                            A customer-typed reference still needs checking.
+
+                            The payment_status check is not redundant: the
+                            failure branch of handle_payment_event also sets
+                            gateway_payment_id, so testing it alone showed
+                            "confirmed, nothing to check" beside a red Failed
+                            badge on exactly the orders that needed looking at. */}
+                        {order.payment_status === "paid" && order.gateway_payment_id ? (
                           <p className="mt-1 text-xs font-medium text-emerald-700">
                             ✅ Payment confirmed by the gateway — nothing to check
                             {order.payment_utr && (
@@ -817,7 +810,9 @@ export function BillingPage() {
                           <Badge variant={paymentColor[order.payment_status] ?? "default"}>
                             {order.payment_status === "paid" ? "Paid" : order.payment_status}
                           </Badge>
-                          <Badge variant="default">{order.delivery_status.replace(/_/g, " ")}</Badge>
+                          <Badge variant={DELIVERY_STATUS_COLOR[order.delivery_status] ?? "default"}>
+                            {deliveryStatusLabel(order.delivery_status)}
+                          </Badge>
                         </div>
                       </div>
                     </div>
@@ -840,16 +835,23 @@ export function BillingPage() {
                           Mark failed
                         </button>
                       )}
-                      {(deliveryActions[order.delivery_status] ?? []).map((action) => (
+                      {/* Each of these messages the customer on WhatsApp, which is
+                          why the button says so: the shopkeeper should know that
+                          tapping it is visible to the person waiting, not just an
+                          internal note. */}
+                      {(NEXT_DELIVERY_STATUSES[order.delivery_status] ?? []).map((action) => (
                         <button
                           key={action}
                           type="button"
+                          title={
+                            notifiesCustomer(action)
+                              ? "The customer is told on WhatsApp"
+                              : undefined
+                          }
                           className="rounded-md bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
                           onClick={() => updateWebDelivery(order.id, action)}
                         >
-                          {action === "out_for_delivery"
-                            ? "Out for Delivery"
-                            : action.charAt(0).toUpperCase() + action.slice(1)}
+                          {deliveryActionLabel(action)}
                         </button>
                       ))}
                     </div>

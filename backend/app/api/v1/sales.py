@@ -18,7 +18,9 @@ from app.schemas.sale import (
     SaleReturnCreate,
     WebOrdersRead,
 )
+from app.repositories.store_repository import get_store
 from app.schemas.whatsapp import DeliveryStatusUpdate, WhatsAppOrderRead, WhatsAppOrderItem
+from app.services.order_notification_service import notify_customer_status
 from app.services.sale_service import create_sale, return_sale_items
 from app.services.storefront_service import (
     WEB_ORDER_SOURCE,
@@ -126,14 +128,29 @@ async def update_delivery_status(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """Update delivery status of a sale (all roles can update)."""
-    sale = await update_sale_delivery_status(
+    """Update delivery status of a sale (all roles can update).
+
+    This is also where the customer finds out. The shop taps a button here and
+    the person waiting for the delivery gets a WhatsApp message and a freshly
+    stamped timeline on their order page — which is the whole point of the
+    stages existing.
+    """
+    sale, changed = await update_sale_delivery_status(
         session, current_user.store_id, sale_id, data.delivery_status, current_user.id,
     )
     if sale is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found")
     await session.commit()
     await session.refresh(sale)
+
+    # Only on a real change: a repeated tap must not message the customer
+    # twice. Best-effort and after the commit, so a messaging problem can never
+    # roll back a status the shop has already acted on.
+    if changed:
+        store = await get_store(session, current_user.store_id)
+        if store is not None:
+            await notify_customer_status(session, store, sale)
+            await session.commit()
     return sale
 
 

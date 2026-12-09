@@ -74,6 +74,17 @@ export interface PaymentSession {
   is_test_mode: boolean;
 }
 
+/** One stage of an order's progress. The backend decides done/current. */
+export interface OrderTimelineStep {
+  status: string;
+  label: string;
+  description: string;
+  /** When this stage was reached; null if not yet, or if the shop skipped it. */
+  at: string | null;
+  done: boolean;
+  current: boolean;
+}
+
 export interface Order {
   order_id: number;
   total_amount: number;
@@ -86,4 +97,15 @@ export interface Order {
   payment_utr: string | null;
   note: string;
   created_at: string;
+  /**
+   * How far along the order is. Separate from payment: a pay-on-delivery
+   * order is unpaid right up to the doorstep and still moves through every
+   * stage below.
+   *
+   * Optional because an older backend does not send it, and the page must
+   * degrade to its previous behaviour rather than crash on a missing array.
+   */
+  delivery_status?: string;
+  delivery_status_label?: string;
+  timeline?: OrderTimelineStep[];
 }

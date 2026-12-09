@@ -5,12 +5,15 @@ import { CartPage } from "./pages/CartPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { OrderPage } from "./pages/OrderPage";
+import { OrdersPage } from "./pages/OrdersPage";
 import { PayTestPage } from "./pages/PayTestPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { RefundPage } from "./pages/RefundPage";
 import { ShippingPage } from "./pages/ShippingPage";
 import { TermsPage } from "./pages/TermsPage";
+import { TrackPage } from "./pages/TrackPage";
 import { ProductPage } from "./pages/ProductPage";
+import { ActiveOrderBanner } from "./components/ActiveOrderBanner";
 import { CartDrawer } from "./components/CartDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
@@ -83,6 +86,10 @@ export default function App() {
       </a>
       <ScrollManager />
       <Header />
+      {/* Under the header on every page: a shopper who closed the order tab has
+          no reason to go looking for it again, so the shop carries the
+          reminder. */}
+      <ActiveOrderBanner />
       <main id="main" className="flex-1">
         {/* Wraps the pages, not the chrome: a crash inside a page still leaves
             the header, footer and phone buttons usable. */}
@@ -94,6 +101,11 @@ export default function App() {
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/order/:id" element={<OrderPage />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            {/* Where the tracking link in a customer's WhatsApp message lands.
+                It carries the order token, because a link tapped out of
+                WhatsApp may open a browser that has never seen this shop. */}
+            <Route path="/t/:ref" element={<TrackPage />} />
             {/* Required by the payment aggregator, and linked from the footer
                 of every page so a shopper can read them before paying. */}
             <Route path="/terms" element={<TermsPage />} />

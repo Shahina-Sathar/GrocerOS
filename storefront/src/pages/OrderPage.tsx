@@ -7,12 +7,16 @@ import {
   Clock,
   Copy,
   Hourglass,
+  PackageCheck,
+  PackageX,
   RefreshCw,
   ShieldCheck,
+  Truck,
   Wallet,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { OrderTimeline } from "../components/OrderTimeline";
 import { UpiAppPicker } from "../components/UpiAppPicker";
 import { UpiQrPanel } from "../components/UpiQrPanel";
 import { getApiError } from "../services/api";
@@ -26,7 +30,12 @@ export function OrderPage() {
   const orderId = Number(id);
   const cartToken = useCartStore((s) => s.cartToken);
   const orderToken = useCartStore((s) => s.orderToken);
-  const token = orderToken || cartToken || "";
+  const tracked = useCartStore((s) => s.orders);
+  // This order's own token first. `orderToken` holds whichever order was
+  // placed last, so relying on it alone meant placing a second order broke the
+  // first one's page while it was still being delivered.
+  const token =
+    tracked?.find((o) => o.id === orderId)?.token || orderToken || cartToken || "";
   const queryClient = useQueryClient();
 
   const [reference, setReference] = useState("");
@@ -79,28 +88,56 @@ export function OrderPage() {
   // A pay-on-delivery order owes nothing online: no QR, no reference to give.
   const cod = order.payment_method === "cod";
 
+  // Fulfilment is a separate axis from payment, and the one the customer keeps
+  // coming back for. An older backend sends neither field, in which case the
+  // page behaves exactly as it did before.
+  const stage = order.delivery_status ?? "pending";
+  const steps = order.timeline ?? [];
+  const delivered = stage === "delivered";
+  const onItsWay = stage === "out_for_delivery";
+  const cancelled = stage === "cancelled";
+
   const copyUpi = () => {
     if (!order.upi_id) return;
     navigator.clipboard.writeText(order.upi_id).then(() => toast.success("UPI ID copied"));
   };
 
-  const heading = paid
-    ? "Payment received!"
-    : cod
-      ? "Order confirmed!"
-      : claimed
-        ? "Thanks — checking now"
-        : "Order placed!";
+  // Once an order is moving, where it has got to matters more than how it was
+  // paid for — "Payment received!" on an order already at the door is stale
+  // news, and it was the only thing this page could ever say.
+  const heading = cancelled
+    ? "Order cancelled"
+    : delivered
+      ? "Delivered!"
+      : onItsWay
+        ? "On its way!"
+        : paid
+          ? "Payment received!"
+          : cod
+            ? "Order confirmed!"
+            : claimed
+              ? "Thanks — checking now"
+              : "Order placed!";
 
   return (
     <div className="page max-w-xl py-10">
       <div className="animate-fade-in text-center">
         <div
           className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
-            paid || cod ? "bg-brand-100 text-brand-600" : "bg-amber-100 text-amber-600"
+            cancelled
+              ? "bg-red-100 text-red-600"
+              : paid || cod || delivered
+                ? "bg-brand-100 text-brand-600"
+                : "bg-amber-100 text-amber-600"
           }`}
         >
-          {paid ? (
+          {cancelled ? (
+            <PackageX className="h-8 w-8" />
+          ) : delivered ? (
+            <PackageCheck className="h-9 w-9" />
+          ) : onItsWay ? (
+            <Truck className="h-8 w-8" />
+          ) : paid ? (
             <CheckCircle2 className="h-9 w-9" />
           ) : cod ? (
             <Wallet className="h-8 w-8" />
@@ -123,43 +160,64 @@ export function OrderPage() {
         </div>
       </div>
 
-      {paid ? (
-        <div className="mt-8 animate-fade-in rounded-3xl bg-white p-6 text-center shadow-card ring-1 ring-slate-100">
-          <p className="text-sm text-slate-600">
-            We're preparing your order. The store will confirm delivery shortly.
-          </p>
-          <Link to="/" className="btn-primary mt-5">
-            Continue shopping
-          </Link>
-        </div>
-      ) : cod ? (
-        <div className="mt-8 animate-fade-in card p-6 text-center">
-          <p className="text-sm text-slate-600">
-            Pay{" "}
-            <span className="font-bold text-slate-900">{formatINR(order.total_amount)}</span> to the
-            delivery person when your order arrives — cash or UPI, whichever suits you.
-          </p>
-          <p className="mt-2 text-sm text-slate-600">We're getting it ready now.</p>
-          <Link to="/" className="btn-primary mt-5">
-            Continue shopping
-          </Link>
-        </div>
-      ) : claimed ? (
-        <div className="mt-8 animate-fade-in card p-6 text-center">
-          <p className="text-sm text-slate-600">
-            We've told the store you've paid
-            {order.payment_utr && (
-              <>
-                {" "}
-                (reference <span className="font-mono font-semibold">{order.payment_utr}</span>)
-              </>
-            )}
-            . They'll confirm it against their UPI app, and this page updates by itself the moment
-            they do.
-          </p>
-          <Link to="/" className="btn-secondary mt-5">
-            Continue shopping
-          </Link>
+      {paid || cod || claimed ? (
+        <div className="mt-8 animate-fade-in space-y-6">
+          {/* Progress first. This is what the page is reopened for, and until
+              now it was the one thing it could not show: the payload stopped
+              at payment, so this spot held a fixed "We're preparing your
+              order" from checkout until the groceries were at the door. */}
+          {steps.length > 0 && (
+            <div className="card p-6">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+                Your order
+              </h2>
+              <div className="mt-4">
+                <OrderTimeline steps={steps} />
+              </div>
+              {!delivered && !cancelled && (
+                <p className="mt-4 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+                  <RefreshCw className="h-3.5 w-3.5" /> Updates by itself — we'll also
+                  message you on WhatsApp
+                </p>
+              )}
+            </div>
+          )}
+
+          {cod && !delivered && (
+            <div className="card p-6 text-center">
+              <p className="text-sm text-slate-600">
+                Pay{" "}
+                <span className="font-bold text-slate-900">{formatINR(order.total_amount)}</span>{" "}
+                to the delivery person when your order arrives — cash or UPI, whichever suits
+                you.
+              </p>
+            </div>
+          )}
+
+          {claimed && (
+            <div className="card p-6 text-center">
+              <p className="text-sm text-slate-600">
+                We've told the store you've paid
+                {order.payment_utr && (
+                  <>
+                    {" "}
+                    (reference <span className="font-mono font-semibold">{order.payment_utr}</span>)
+                  </>
+                )}
+                . They'll confirm it against their UPI app, and this page updates by itself the
+                moment they do.
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Link to="/" className="btn-primary">
+              Continue shopping
+            </Link>
+            <Link to="/orders" className="btn-secondary">
+              My orders
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="mt-8 animate-fade-in card p-6">

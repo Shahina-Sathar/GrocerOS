@@ -34,7 +34,10 @@ class WhatsAppOrderRead(BaseSchema):
 
 class DeliveryStatusUpdate(BaseSchema):
     """Update delivery status for an order."""
+    # `packing` is the stage the customer asked to see - "have they started
+    # collecting my items". `ready` is kept for orders that were already
+    # sitting on it; the admin no longer offers it as a step.
     delivery_status: str = Field(
         ...,
-        pattern=r"^(pending|accepted|ready|out_for_delivery|delivered|cancelled)$",
+        pattern=r"^(pending|accepted|packing|ready|out_for_delivery|delivered|cancelled)$",
     )

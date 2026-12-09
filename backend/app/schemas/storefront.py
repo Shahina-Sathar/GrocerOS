@@ -109,6 +109,23 @@ class PaymentClaimIn(BaseSchema):
     reference: str = Field(min_length=4, max_length=64)
 
 
+class OrderTimelineStep(BaseSchema):
+    """One stage of an order's progress, as the customer sees it.
+
+    `done` and `current` are computed here rather than left to the storefront
+    so that the admin, the WhatsApp message and the page cannot disagree about
+    how far along an order is. `at` is null for a stage not yet reached - and
+    also for one the shop skipped past, which still shows as `done`.
+    """
+
+    status: str
+    label: str
+    description: str
+    at: datetime | None = None
+    done: bool = False
+    current: bool = False
+
+
 class OrderRead(BaseSchema):
     order_id: int
     total_amount: Decimal
@@ -120,3 +137,9 @@ class OrderRead(BaseSchema):
     payment_utr: str | None = None
     note: str
     created_at: datetime
+    #: Fulfilment progress, which is separate from payment: a pay-on-delivery
+    #: order is unpaid right up to the doorstep and still moves through every
+    #: stage below.
+    delivery_status: str = "pending"
+    delivery_status_label: str = "Order placed"
+    timeline: list[OrderTimelineStep] = []

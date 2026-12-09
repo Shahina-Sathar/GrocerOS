@@ -18,3 +18,22 @@ export function formatPhone(phone: string | null): string {
 export function hasOwnPhoto(imageUrl: string | null | undefined): boolean {
   return !!imageUrl && !imageUrl.includes("wikimedia.org");
 }
+
+/**
+ * The time of day a delivery stage was reached, in the shop's timezone.
+ *
+ * Pinned to Asia/Kolkata rather than the device's zone: this timestamp sits
+ * next to "Out for delivery" on a page the customer may well be reading on a
+ * phone that has travelled, and a delivery that appears to have left two hours
+ * from now reads as a broken page.
+ */
+export function formatStageTime(iso: string | null): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  return at.toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
+}

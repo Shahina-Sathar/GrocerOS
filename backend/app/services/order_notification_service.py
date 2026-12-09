@@ -1,19 +1,34 @@
-"""Tell the shopkeeper, on WhatsApp, that a web order needs their attention.
+"""WhatsApp messages about a web order, to the shopkeeper and to the customer.
 
-Without a payment gateway nobody can confirm a UPI payment automatically, so
-the shopkeeper has to look. Previously nothing told them to: they had to keep
-refreshing the admin Billing page. These alerts close that gap — they carry the
-order, the amount, and (once the shopper claims payment) the UPI reference to
-match against.
+Two audiences, one set of plumbing. The shopkeeper's alerts came first: without
+a payment gateway nobody can confirm a UPI payment automatically, so they have
+to look, and nothing told them to — they kept refreshing the admin Billing
+page. Those alerts carry the order, the amount, and (once the shopper claims
+payment) the UPI reference to match against.
+
+The customer's updates close the matching gap at the other end. Their order
+page could only ever show payment state, so from checkout until the groceries
+arrived it said "We're preparing your order" no matter how far along the shop
+actually was. `notify_customer_status` is what makes the shop's taps reach the
+person waiting for the delivery.
+
+The two differ in one important way. A shopkeeper might plausibly be inside
+Meta's 24-hour window, so their alerts fall back to free-form text. A web
+customer never is — they ordered on a website, not by messaging the shop — so
+for them a template is not an optimisation but the only thing that will be
+delivered at all. `whatsapp_use_templates` still gates it, because that switch
+is the rollback for both.
 
 Every function here is best-effort. A messaging failure must never break
-checkout, so all of them swallow their exceptions and log instead.
+checkout or a status change, so all of them swallow their exceptions and log
+instead.
 """
 
 from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from typing import NamedTuple
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -25,7 +40,8 @@ from app.models.sale import Sale
 from app.models.store import Store
 from app.models.store_payment_config import StorePaymentConfig
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
-from app.services.storefront_service import COD_PAYMENT_METHOD
+from app.services import order_status_service
+from app.services.storefront_service import COD_PAYMENT_METHOD, WEB_ORDER_SOURCE
 from app.services.whatsapp_api_service import WhatsAppAPIService
 
 logger = logging.getLogger(__name__)
@@ -59,6 +75,29 @@ def _wa_number(raw: str | None) -> str:
     if len(digits) == 10:
         return f"91{digits}"
     return digits
+
+
+class AlertResult(NamedTuple):
+    """What became of one alert attempt.
+
+    `error` is why nothing was delivered, or None. `message_ids` are the ids
+    Meta returned for what it accepted — the only way to join a send to the
+    delivery report that arrives later on the webhook.
+    """
+
+    error: str | None
+    message_ids: list[str]
+
+
+def _message_id(response: object) -> str | None:
+    """Pull the wamid out of a Cloud API send response, if there is one."""
+    if not isinstance(response, dict):
+        return None
+    messages = response.get("messages")
+    if isinstance(messages, list) and messages and isinstance(messages[0], dict):
+        wamid = messages[0].get("id")
+        return str(wamid) if wamid else None
+    return None
 
 
 def notification_numbers(store: Store) -> list[str]:
@@ -97,12 +136,47 @@ def _param(value: object, fallback: str = "Not given") -> str:
     return text or fallback
 
 
+async def _api_for_store(
+    session: AsyncSession, store: Store
+) -> tuple[WhatsAppAPIService | None, str | None]:
+    """A Cloud API client for this store, or why there isn't one.
+
+    Returns the reason rather than raising it, because every caller records
+    that reason against the order: a store that quietly cannot send is the
+    failure mode worth making visible, since the shop goes on believing its
+    customers are being kept informed.
+    """
+    config = (
+        await session.execute(
+            select(StoreWhatsAppConfig).where(StoreWhatsAppConfig.store_id == store.id)
+        )
+    ).scalar_one_or_none()
+    if config is None or not config.is_whatsapp_enabled:
+        logger.debug("WhatsApp not enabled for store %s; skipping message", store.id)
+        return None, "WhatsApp not enabled for this store"
+
+    try:
+        access_token = decrypt_value(config.access_token)
+    except Exception:
+        logger.warning("Could not decrypt WhatsApp token for store %s", store.id)
+        return None, "WhatsApp token could not be read"
+
+    return (
+        WhatsAppAPIService(
+            access_token=access_token,
+            phone_number_id=config.phone_number_id,
+            mock_mode=config.is_mock_mode,
+        ),
+        None,
+    )
+
+
 async def _send_to_shopkeeper(
     session: AsyncSession,
     store: Store,
     text: str,
     template: tuple[str, list[str]] | None = None,
-) -> str | None:
+) -> AlertResult:
     """Send an alert to every configured notification number.
 
     `text` is the free-form message. `template` is the approved template and its
@@ -111,65 +185,64 @@ async def _send_to_shopkeeper(
     turning the setting off reverts to free-form with no other change, so the
     switch is the rollback.
 
-    Returns None on success, or a short reason why nothing was delivered. The
-    caller records that against the order, because an alert that silently never
-    arrives is worse than no alert at all: the shop believes it is covered.
+    Returns the outcome: why nothing was delivered, if so, and the message ids
+    Meta accepted. The caller records both against the order, because an alert
+    that silently never arrives is worse than no alert at all — the shop
+    believes it is covered — and because a delivery report arrives later keyed
+    only by the message id.
     """
     numbers = notification_numbers(store)
     if not numbers:
         logger.debug("Store %s has no notification number; skipping alert", store.id)
-        return "no notification number set"
+        return AlertResult("no notification number set", [])
 
-    config = (
-        await session.execute(
-            select(StoreWhatsAppConfig).where(StoreWhatsAppConfig.store_id == store.id)
-        )
-    ).scalar_one_or_none()
-    if config is None or not config.is_whatsapp_enabled:
-        logger.debug("WhatsApp not enabled for store %s; skipping alert", store.id)
-        return "WhatsApp not enabled for this store"
-
-    try:
-        access_token = decrypt_value(config.access_token)
-    except Exception:
-        logger.warning("Could not decrypt WhatsApp token for store %s", store.id)
-        return "WhatsApp token could not be read"
-
-    api = WhatsAppAPIService(
-        access_token=access_token,
-        phone_number_id=config.phone_number_id,
-        mock_mode=config.is_mock_mode,
-    )
+    api, problem = await _api_for_store(session, store)
+    if api is None:
+        return AlertResult(problem, [])
 
     # One number failing must not stop the other: the whole point of having two
     # is that a problem with one phone does not lose the order.
     use_template = bool(template) and settings.whatsapp_use_templates
 
     failures: list[str] = []
+    message_ids: list[str] = []
     for number in numbers:
         try:
             if use_template and template is not None:
-                await api.send_template(number, template[0], template[1], TEMPLATE_LANGUAGE)
+                response = await api.send_template(
+                    number, template[0], template[1], TEMPLATE_LANGUAGE
+                )
             else:
-                await api.send_text(number, text)
+                response = await api.send_text(number, text)
+            wamid = _message_id(response)
+            if wamid:
+                message_ids.append(wamid)
+                # "accepted", not "delivered" — Meta reports the real outcome
+                # later, against this id, on the webhook.
+                logger.info(
+                    "Alert accepted by Meta for store %s, number %s, id %s",
+                    store.id,
+                    number,
+                    wamid,
+                )
         except Exception as exc:
             logger.warning("Alert to %s failed for store %s: %s", number, store.id, exc)
             failures.append(f"{number}: {type(exc).__name__}")
 
     if len(failures) == len(numbers):
-        return "; ".join(failures)[:200]
+        return AlertResult("; ".join(failures)[:200], message_ids)
     if failures:
         # Partially delivered. Someone was told, so this is not a failure, but
         # it is worth seeing before the working phone is the one that breaks.
         logger.warning("Alert partially delivered for store %s: %s", store.id, failures)
-    return None
+    return AlertResult(None, message_ids)
 
 
 def _money(amount: Decimal) -> str:
     return f"Rs {float(amount):.2f}"
 
 
-def _record(sale: Sale, error: str | None) -> None:
+def _record(sale: Sale, result: "AlertResult | str | None") -> None:
     """Note on the order whether its alert got out.
 
     Without this a dropped alert is invisible: the send path has several
@@ -179,7 +252,14 @@ def _record(sale: Sale, error: str | None) -> None:
     customer asking where their groceries are.
     """
     sale.alert_sent_at = datetime.now(UTC)
-    sale.alert_error = error
+    if isinstance(result, AlertResult):
+        sale.alert_error = result.error
+        # Comma-joined when the alert went to both numbers, so either delivery
+        # report can be matched back to this order.
+        sale.alert_message_id = ",".join(result.message_ids)[:255] or None
+    else:
+        # A bare string: the unexpected-failure path, which has no ids.
+        sale.alert_error = result
 
 
 async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) -> None:
@@ -224,7 +304,7 @@ async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) 
         if sale.customer_phone:
             customer = f"{customer} ({sale.customer_phone})"
 
-        error = await _send_to_shopkeeper(
+        result = await _send_to_shopkeeper(
             session,
             store,
             f"{heading}\n\n"
@@ -245,7 +325,7 @@ async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) 
                 ],
             ),
         )
-        _record(sale, error)
+        _record(sale, result)
     except Exception:
         logger.exception("Failed to send new-order alert for sale %s", sale.id)
         _record(sale, "alert failed unexpectedly")
@@ -253,7 +333,7 @@ async def notify_new_web_order(session: AsyncSession, store: Store, sale: Sale) 
 
 async def notify_payment_claimed(session: AsyncSession, store: Store, sale: Sale) -> None:
     try:
-        error = await _send_to_shopkeeper(
+        result = await _send_to_shopkeeper(
             session,
             store,
             f"💰 *Payment claimed for order #{sale.id}*\n\n"
@@ -263,7 +343,7 @@ async def notify_payment_claimed(session: AsyncSession, store: Store, sale: Sale
             f"Check this reference in your UPI app, then mark the order paid in "
             f"GrocerOS. The customer is waiting on that.",
         )
-        _record(sale, error)
+        _record(sale, result)
     except Exception:
         logger.exception("Failed to send payment-claim alert for sale %s", sale.id)
         _record(sale, "alert failed unexpectedly")
@@ -282,7 +362,7 @@ async def notify_payment_confirmed(session: AsyncSession, store: Store, sale: Sa
         if sale.customer_phone:
             customer = f"{customer} ({sale.customer_phone})"
 
-        error = await _send_to_shopkeeper(
+        result = await _send_to_shopkeeper(
             session,
             store,
             f"✅ *Payment received for order #{sale.id}*\n\n"
@@ -307,7 +387,7 @@ async def notify_payment_confirmed(session: AsyncSession, store: Store, sale: Sa
                 ],
             ),
         )
-        _record(sale, error)
+        _record(sale, result)
     except Exception:
         logger.exception("Failed to send payment-confirmed alert for sale %s", sale.id)
         _record(sale, "alert failed unexpectedly")
@@ -324,7 +404,7 @@ async def notify_payment_problem(
     that only ever reached a log file nobody reads.
     """
     try:
-        error = await _send_to_shopkeeper(
+        result = await _send_to_shopkeeper(
             session,
             store,
             f"⚠️ *Payment problem on order #{sale.id}*\n\n"
@@ -338,7 +418,196 @@ async def notify_payment_problem(
         # Recorded like every other alert. This is the one that must not go
         # missing quietly: if nobody was told about an amount mismatch, the
         # order page is the only remaining way anyone finds out.
-        _record(sale, error)
+        _record(sale, result)
     except Exception:
         logger.exception("Failed to send payment-problem alert for sale %s", sale.id)
         _record(sale, "alert failed unexpectedly")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# The customer's side
+# ──────────────────────────────────────────────────────────────────────────────
+
+#: One template serves every customer update, with the sentence that differs
+#: passed in as a parameter. Five templates would mean five Meta approvals and
+#: five chances for one of them to be rejected while the others work, which is
+#: a confusing way for a shop to half-lose this feature.
+TEMPLATE_ORDER_STATUS = "order_status"
+
+#: What the customer is told at the moment their order becomes real. For a
+#: pay-on-delivery order that is checkout; for a gateway order it is when the
+#: payment is confirmed, which is the same rule the shopkeeper's alert follows.
+CONFIRMED_MESSAGE = (
+    "We've got your order and the store has been notified. "
+    "We'll message you as it progresses."
+)
+
+
+def _tracking_suffix(sale: Sale) -> str | None:
+    """The variable tail of the tracking link: "<order id>-<token>".
+
+    The order page authenticates on the cart token, so a link that works
+    without a login has to carry it. That is sound here - it goes only to the
+    number that placed the order, and it unlocks nothing but that one order -
+    but it does mean the token passes through Meta, so it is sent as a path
+    segment rather than a query string. A dynamic URL button appends this to
+    the address held in the approved template, and `?` surviving that
+    round-trip unencoded is not something to depend on.
+
+    Split back apart on the *first* hyphen only: the order id has none, and the
+    token is url-safe base64, which does.
+    """
+    if not sale.payment_reference:
+        return None
+    return f"{sale.id}-{sale.payment_reference}"
+
+
+def _tracking_url(store: Store, sale: Sale) -> str | None:
+    """The whole tracking link, for the free-form text version of a message."""
+    suffix = _tracking_suffix(sale)
+    if not suffix or not store.storefront_url:
+        return None
+    return f"{store.storefront_url.rstrip('/')}/t/{suffix}"
+
+
+def _record_customer(sale: Sale, result: "AlertResult | str | None") -> None:
+    """Note whether the customer's update got out.
+
+    Kept apart from `_record`, which covers the shopkeeper's alert, so that a
+    customer message failing cannot overwrite the record of whether the *shop*
+    was told. Those are separate questions and the shop acts on them
+    differently.
+    """
+    sale.customer_alerted_at = datetime.now(UTC)
+    error = result.error if isinstance(result, AlertResult) else result
+    sale.customer_alert_error = error[:200] if error else None
+
+
+async def _send_to_customer(
+    session: AsyncSession, store: Store, sale: Sale, sentence: str
+) -> AlertResult:
+    """Send one progress update to the person who placed the order.
+
+    `sentence` is the only part that changes between stages; everything else is
+    fixed by the approved template. It is passed through `_param`, so a stray
+    newline becomes a space rather than a rejected send.
+    """
+    # Only a web order can be messaged this way, and the reason is mechanical
+    # rather than a matter of taste: the approved template ends in a button
+    # pointing at the shopper's order page, and that page authorises on the
+    # cart token. A till sale or a WhatsApp order has no token, so the button
+    # would have no parameter and Meta would reject the whole send. A walk-in
+    # customer should not be messaged about shelf-picking anyway.
+    if sale.order_source != WEB_ORDER_SOURCE:
+        logger.debug("Order %s is not a web order; no customer update", sale.id)
+        return AlertResult("not a web order", [])
+
+    number = _wa_number(sale.customer_phone)
+    if not number:
+        # Checkout does not require a phone number, so this is an ordinary
+        # outcome, not a fault. The order page still shows every stage.
+        logger.debug("Order %s has no usable customer number; skipping update", sale.id)
+        return AlertResult("no customer phone number on the order", [])
+
+    api, problem = await _api_for_store(session, store)
+    if api is None:
+        return AlertResult(problem, [])
+
+    suffix = _tracking_suffix(sale)
+    if settings.whatsapp_use_templates and not suffix:
+        # The template's button needs this parameter, so sending without it is
+        # a guaranteed rejection. Better to say so than to spend a message
+        # finding out.
+        logger.warning("Order %s has no tracking token; cannot send the template", sale.id)
+        return AlertResult("order has no tracking token", [])
+
+    link = _tracking_url(store, sale)
+    try:
+        if settings.whatsapp_use_templates:
+            response = await api.send_template(
+                number,
+                TEMPLATE_ORDER_STATUS,
+                # Order matches the approved template: customer, order number,
+                # store, what has happened.
+                [
+                    _param(sale.customer_name, "there"),
+                    _param(sale.id),
+                    _param(store.name),
+                    _param(sentence),
+                ],
+                TEMPLATE_LANGUAGE,
+                url_suffix=suffix,
+            )
+        else:
+            text = f"*Order #{sale.id}* — {store.name}\n\n{sentence}"
+            if link:
+                text += f"\n\nFollow your order: {link}"
+            response = await api.send_text(number, text)
+    except Exception as exc:
+        logger.warning("Customer update for order %s failed: %s", sale.id, exc)
+        return AlertResult(f"{type(exc).__name__}: {exc}"[:200], [])
+
+    wamid = _message_id(response)
+    if wamid:
+        logger.info("Customer update accepted by Meta for order %s, id %s", sale.id, wamid)
+    return AlertResult(None, [wamid] if wamid else [])
+
+
+async def notify_customer_order_confirmed(
+    session: AsyncSession, store: Store, sale: Sale
+) -> None:
+    """Tell the customer their order is in, and give them the tracking link.
+
+    This is the message that matters most, because it is the one carrying the
+    link back to their order page. Without it the only route back is whatever
+    the browser still remembers, which is gone the moment they close the tab on
+    a different device.
+    """
+    try:
+        _record_customer(sale, await _send_to_customer(session, store, sale, CONFIRMED_MESSAGE))
+    except Exception:
+        logger.exception("Failed to send order confirmation for sale %s", sale.id)
+        _record_customer(sale, "confirmation failed unexpectedly")
+
+
+async def notify_customer_status(session: AsyncSession, store: Store, sale: Sale) -> None:
+    """Tell the customer the order has moved on, if this stage is worth a message.
+
+    Called only when `order_status_service.advance` reported a real change, so
+    a shopkeeper double-tapping a button on their phone does not message the
+    customer twice.
+    """
+    sentence = order_status_service.MESSAGES.get(sale.delivery_status)
+    if sentence is None or sale.delivery_status not in order_status_service.NOTIFY_ON:
+        logger.debug(
+            "Status %s on order %s is not announced to the customer",
+            sale.delivery_status,
+            sale.id,
+        )
+        return
+    try:
+        _record_customer(sale, await _send_to_customer(session, store, sale, sentence))
+    except Exception:
+        logger.exception("Failed to send status update for sale %s", sale.id)
+        _record_customer(sale, "status update failed unexpectedly")
+
+
+async def notify_customer_at_checkout(session: AsyncSession, store: Store, sale: Sale) -> None:
+    """Confirm the order to the customer, unless a payment is still pending.
+
+    Follows exactly the same rule as `notify_new_web_order`, and for the same
+    reason: a gateway order is not confirmed yet. Telling the customer "we've
+    got your order" before the money has moved would be the one message in the
+    sequence that could turn out to be untrue, and an abandoned checkout would
+    leave them waiting for groceries nobody is packing.
+
+    Pay-on-delivery and manual-UPI stores send now - for them there is no later
+    moment, so suppressing this would mean the customer never gets the link.
+    """
+    if sale.payment_method != COD_PAYMENT_METHOD and await _gateway_enabled(session, store):
+        logger.debug(
+            "Order %s pays by gateway; holding the customer's confirmation until payment",
+            sale.id,
+        )
+        return
+    await notify_customer_order_confirmed(session, store, sale)

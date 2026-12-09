@@ -26,6 +26,7 @@ from app.models.product import Product
 from app.models.sale import Sale, SaleItem
 from app.models.store import Store
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
+from app.services import order_status_service
 from app.utils.upi import vpa_problem
 
 logger = logging.getLogger(__name__)
@@ -404,6 +405,13 @@ def sale_to_order_payload(store: Store, sale: Sale) -> dict:
         "payment_utr": sale.payment_utr,
         "note": f"Order #{sale.id}",
         "created_at": sale.created_at,
+        # Where the order has got to. This is the whole reason the storefront
+        # can show progress: the payload used to stop at payment, so the page
+        # said "we're preparing your order" from checkout until the groceries
+        # were at the door, however far along the shop actually was.
+        "delivery_status": sale.delivery_status,
+        "delivery_status_label": order_status_service.label(sale.delivery_status),
+        "timeline": order_status_service.timeline(sale),
     }
 
 
@@ -518,9 +526,23 @@ async def checkout(
     await session.refresh(sale)
 
     # Best-effort: the shopkeeper has no other way of knowing an order arrived.
-    from app.services.order_notification_service import notify_new_web_order
+    from app.services.order_notification_service import (
+        notify_customer_at_checkout,
+        notify_new_web_order,
+    )
 
     await notify_new_web_order(session, store, sale)
+    # And the customer, who otherwise has only whatever this browser remembers
+    # as a way back to their order.
+    await notify_customer_at_checkout(session, store, sale)
+    # The notifier writes the alert's outcome onto the sale, and the order was
+    # already committed above — so without this the record of whether the shop
+    # was ever told is set on the object and then discarded. Best-effort like
+    # the alert itself: a messaging problem must not fail a paid-for checkout.
+    try:
+        await session.commit()
+    except Exception:
+        logger.exception("Could not save the alert outcome for sale %s", sale.id)
 
     return sale_to_order_payload(store, sale)
 

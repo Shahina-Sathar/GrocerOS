@@ -159,6 +159,7 @@ async def handle_payment_event(session: AsyncSession, payload: dict) -> str:
         return f"ignored: sale {sale.id} is not a web order"
 
     from app.services.order_notification_service import (
+        notify_customer_order_confirmed,
         notify_payment_confirmed,
         notify_payment_problem,
     )
@@ -212,4 +213,7 @@ async def handle_payment_event(session: AsyncSession, payload: dict) -> str:
     # opening the admin app and pressing a button.
     if store is not None:
         await notify_payment_confirmed(session, store, sale)
+        # For a gateway order this is the moment it becomes real, so it is also
+        # the moment the customer is confirmed and handed their tracking link.
+        await notify_customer_order_confirmed(session, store, sale)
     return f"sale {sale.id} marked paid"

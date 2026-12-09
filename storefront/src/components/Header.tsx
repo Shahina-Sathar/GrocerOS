@@ -4,6 +4,7 @@ import { Clock, Leaf, Menu, MessageCircle, Phone, Search, ShoppingBag, X } from 
 
 import { ANNOUNCEMENTS, BRAND } from "../content";
 import { useStorefront } from "../hooks/useStorefront";
+import { useTrackedOrders } from "../hooks/useTrackedOrders";
 import { useCartStore } from "../stores/cartStore";
 import { telHref, whatsappHref } from "../utils/contact";
 import { formatHour, isOpenNow } from "../utils/hours";
@@ -12,6 +13,7 @@ import { StoreLogo } from "./StoreLogo";
 const NAV = [
   { to: "/", label: "All products" },
   { to: "/cart", label: "My cart" },
+  { to: "/orders", label: "My orders" },
 ];
 
 function AnnouncementBar() {
@@ -78,6 +80,7 @@ function SearchBox({ className = "", onDone }: { className?: string; onDone?: ()
 export function Header() {
   const itemCount = useCartStore((s) => s.itemCount);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+  const { active: activeOrders } = useTrackedOrders();
   const { data: store } = useStorefront();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -130,6 +133,11 @@ export function Header() {
                 }
               >
                 {item.label}
+                {item.to === "/orders" && activeOrders.length > 0 && (
+                  <span className="ml-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-accent-400 px-1 text-[10px] font-extrabold text-brand-950">
+                    {activeOrders.length}
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -201,9 +209,14 @@ export function Header() {
                 <Link
                   key={item.label}
                   to={item.to}
-                  className="flex min-h-[48px] items-center rounded-2xl px-4 text-base font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-800"
+                  className="flex min-h-[48px] items-center gap-2 rounded-2xl px-4 text-base font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-800"
                 >
                   {item.label}
+                  {item.to === "/orders" && activeOrders.length > 0 && (
+                    <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-accent-400 px-1 text-[11px] font-extrabold text-brand-950">
+                      {activeOrders.length}
+                    </span>
+                  )}
                 </Link>
               ))}
             </nav>
