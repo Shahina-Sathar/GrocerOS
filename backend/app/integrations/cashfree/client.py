@@ -12,6 +12,7 @@ registered aggregator originates the payment instead, and the apps accept it.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -31,6 +32,33 @@ API_VERSION = "2026-01-01"
 # rather than an opaque 400 from them.
 MIN_ORDER_AMOUNT = Decimal("1.00")
 MAX_URL_LENGTH = 250
+
+# Cashfree caps a page at 1000. The page cap is ours: a settlement listing is
+# read on a user-facing request, and an unbounded cursor loop on a 1GB box with
+# one worker is an outage waiting for a wide date range.
+MAX_PAGE_SIZE = 1000
+MAX_PAGES = 10
+
+# Cashfree rejects a reconciliation range wider than this, so any longer span
+# is asked for in instalments.
+MAX_RANGE_DAYS = 30
+
+
+def _iso(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _windows(start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    """Cut a date range into pieces Cashfree will accept."""
+    if end < start:
+        return []
+    out: list[tuple[datetime, datetime]] = []
+    cursor = start
+    while cursor < end:
+        stop = min(cursor + timedelta(days=MAX_RANGE_DAYS), end)
+        out.append((cursor, stop))
+        cursor = stop
+    return out or [(start, end)]
 
 
 class CashfreeError(Exception):
@@ -115,6 +143,114 @@ class CashfreeClient:
             raise CashfreeError("Cashfree returned no payment_session_id")
         data["payment_session_id"] = session_id
         return data
+
+    async def get_order_settlement(self, order_id: str) -> dict[str, Any]:
+        """What Cashfree knows about one order's money, in a single call.
+
+        The richest endpoint we have for reconciliation: it returns the order
+        amount, the amount actually paid, the fee, the net, and the settlement
+        status and UTR together. Verified against the live account on
+        2026-12-02 for order gos-4-56.
+
+        Two shapes matter, both seen in that response. Before a settlement
+        exists, `settlement_details` comes back populated but blank —
+        `cf_settlement_id` null and `status` an empty string, not a missing
+        key. And a mismatch is visible here without storing anything, because
+        `order_details.order_amount` and `payment_details.payment_amount` sit
+        side by side.
+        """
+        return await self._get(f"/pg/orders/{order_id}/settlements")
+
+    async def list_settlements(
+        self,
+        *,
+        start: datetime,
+        end: datetime,
+        limit: int = 100,
+        max_pages: int = MAX_PAGES,
+    ) -> list[dict[str, Any]]:
+        """Settlement batches - what actually reached the bank, and when."""
+        rows: list[dict[str, Any]] = []
+        for chunk_start, chunk_end in _windows(start, end):
+            rows.extend(
+                await self._paginate(
+                    "/pg/settlements",
+                    filters={"start_date": _iso(chunk_start), "end_date": _iso(chunk_end)},
+                    limit=limit,
+                    max_pages=max_pages,
+                )
+            )
+        return rows
+
+    async def reconcile(
+        self,
+        *,
+        start: datetime,
+        end: datetime,
+        limit: int = 100,
+        max_pages: int = MAX_PAGES,
+    ) -> list[dict[str, Any]]:
+        """Settled events, one row per order, with the settlement attached.
+
+        This is the only bulk endpoint that links an order to the money that
+        reached the bank. It returns nothing for a payment that has not settled
+        yet - confirmed against the live account while two real payments were
+        awaiting their first settlement - so it cannot be the only source for
+        an order's state. Pair it with `get_order_settlement` for the rest.
+
+        Split into 30-day windows because Cashfree refuses anything wider:
+
+            "The max no. of days allow b/w startDateInitiatedOn and
+             endDateInitiatedOn is 30 for this report."
+
+        which a default 30-day page hits as soon as the settlement lag is added
+        to the end of the range. Found against the live account, not the docs.
+        """
+        rows: list[dict[str, Any]] = []
+        for chunk_start, chunk_end in _windows(start, end):
+            rows.extend(
+                await self._paginate(
+                    "/pg/settlement/recon",
+                    filters={
+                        "start_date_initiated_on": _iso(chunk_start),
+                        "end_date_initiated_on": _iso(chunk_end),
+                    },
+                    limit=limit,
+                    max_pages=max_pages,
+                )
+            )
+        return rows
+
+    async def _paginate(
+        self,
+        path: str,
+        *,
+        filters: dict[str, Any],
+        limit: int,
+        max_pages: int,
+    ) -> list[dict[str, Any]]:
+        """Follow Cashfree's cursor until it runs out, or until the page cap.
+
+        The cap is not politeness. This runs on a 1GB box with a single worker,
+        and a date range wider than expected would otherwise hold that worker
+        open for one request per page.
+        """
+        rows: list[dict[str, Any]] = []
+        cursor: str | None = None
+        for _ in range(max_pages):
+            payload = {
+                "pagination": {"limit": min(limit, MAX_PAGE_SIZE), "cursor": cursor},
+                "filters": filters,
+            }
+            data = await self._post(path, payload)
+            page = data.get("data")
+            if isinstance(page, list):
+                rows.extend(row for row in page if isinstance(row, dict))
+            cursor = data.get("cursor") or None
+            if not cursor:
+                return rows
+        logger.warning("Cashfree %s hit the %s page cap; results are partial", path, max_pages)
+        return rows
 
     async def get_order(self, order_id: str) -> dict[str, Any]:
         """Fetch an order's current state.

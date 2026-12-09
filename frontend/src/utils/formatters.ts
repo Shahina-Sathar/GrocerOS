@@ -35,3 +35,44 @@ export function getErrorMessage(error: unknown): string {
   }
   return "Something went wrong";
 }
+
+/** A settlement timestamp in the shop's own time.
+ *
+ * The API sends tz-aware ISO strings; rendering them raw shows UTC, which on a
+ * money page means a credit can appear to have landed on the wrong day. Asia/
+ * Kolkata is pinned rather than taken from the browser so the shopkeeper and
+ * anyone helping them remotely always read the same clock.
+ */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return "—";
+  }
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
+/** The date part only, for a row that does not need the time. */
+export function formatDay(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return "—";
+  }
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
+}

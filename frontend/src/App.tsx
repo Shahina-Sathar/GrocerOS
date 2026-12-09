@@ -17,6 +17,7 @@ const ProductsPage = lazy(() => import("./pages/ProductsPage").then(m => ({ defa
 const SuppliersPage = lazy(() => import("./pages/SuppliersPage").then(m => ({ default: m.SuppliersPage })));
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
 const BillingPage = lazy(() => import("./pages/BillingPage").then(m => ({ default: m.BillingPage })));
+const MoneyPage = lazy(() => import("./pages/MoneyPage").then(m => ({ default: m.MoneyPage })));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage").then(m => ({ default: m.UserManagementPage })));
 const StoreSettingsPage = lazy(() => import("./pages/StoreSettingsPage").then(m => ({ default: m.StoreSettingsPage })));
 const WhatsAppSetupPage = lazy(() => import("./pages/WhatsAppSetupPage").then(m => ({ default: m.WhatsAppSetupPage })));
@@ -105,6 +106,14 @@ function AppContent() {
               element={
                 <AppLayout>
                   <BillingPage />
+                </AppLayout>
+              }
+            />
+            <Route
+              path="/money"
+              element={
+                <AppLayout>
+                  <MoneyPage />
                 </AppLayout>
               }
             />
