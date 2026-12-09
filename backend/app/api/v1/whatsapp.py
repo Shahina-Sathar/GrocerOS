@@ -99,21 +99,31 @@ async def receive_webhook(
     # Bytes, not request.json(): the signature covers exactly what Meta sent.
     raw_body = await request.body()
 
+    # Fail closed. An unverified payload is an unauthenticated stranger telling
+    # us a customer placed an order, and the tenant it would be attributed to
+    # is read straight out of that same unverified body.
+    #
+    # This used to fail open when META_APP_SECRET was unset, so that enabling
+    # verification could not take a live integration down on deploy. The secret
+    # is set now, so that allowance is gone: no secret means no webhook, which
+    # is a loud, obvious failure rather than a silent open door.
     app_secret = settings.meta_app_secret
-    if app_secret:
-        if not signature_is_valid(raw_body, request.headers.get(SIGNATURE_HEADER), app_secret):
-            # Deliberately not 200: a rejected payload is never "received".
-            logger.warning("Rejected a WhatsApp webhook with a bad or missing %s", SIGNATURE_HEADER)
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook signature"
-            )
-    else:
-        # Fail open rather than take a live integration down on deploy, but say
-        # so every single time, because this is an open door until it is set.
-        logger.warning(
-            "META_APP_SECRET is not set, so this WhatsApp webhook was accepted "
-            "UNVERIFIED. Anyone who knows a phone_number_id can post to this "
-            "endpoint. Set META_APP_SECRET to turn signature checking on."
+    if not app_secret:
+        logger.error(
+            "META_APP_SECRET is not set, so no WhatsApp webhook can be verified "
+            "and all of them are being rejected. Set it in the environment and "
+            "restart to restore WhatsApp ordering."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook verification is not configured",
+        )
+
+    if not signature_is_valid(raw_body, request.headers.get(SIGNATURE_HEADER), app_secret):
+        # Deliberately not 200: a rejected payload is never "received".
+        logger.warning("Rejected a WhatsApp webhook with a bad or missing %s", SIGNATURE_HEADER)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook signature"
         )
 
     try:

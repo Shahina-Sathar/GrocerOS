@@ -132,12 +132,21 @@ def test_rejects_a_signed_json_array(client):
     assert response.status_code == 400
 
 
-def test_accepts_unverified_when_no_app_secret_is_configured(client, monkeypatch):
-    # Deliberate fail-open: enforcing with no secret set would take a live
-    # integration down on deploy. The handler logs a warning on every such
-    # request instead. Setting META_APP_SECRET is what turns enforcement on.
+def test_rejects_everything_when_no_app_secret_is_configured(client, monkeypatch):
+    # Fail closed. Without a secret nothing can be verified, and an unverified
+    # payload is a stranger claiming a customer placed an order - attributed to
+    # a tenant read out of that same unverified body. A loud failure beats a
+    # silent open door; 503 says "not configured", not "rejected".
     monkeypatch.setattr(settings, "meta_app_secret", "")
     response = client.post(WEBHOOK_URL, content=BODY)
+    assert response.status_code == 503
+
+
+def test_a_correctly_signed_payload_is_still_accepted_after_failing_closed(client):
+    # The guard must not reject the real thing.
+    response = client.post(
+        WEBHOOK_URL, content=BODY, headers={SIGNATURE_HEADER: _sign(BODY)}
+    )
     assert response.status_code == 200
 
 
