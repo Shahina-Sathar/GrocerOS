@@ -1,6 +1,7 @@
 import { Product } from "../../types/product";
 import { Badge } from "../ui/Badge";
 import { formatStock, formatMoney } from "../../utils/formatters";
+import { ProductThumb } from "./ProductThumb";
 
 interface ProductCardProps {
   product: Product;
@@ -14,9 +15,12 @@ export function ProductCard({ product, onAdjustStock, onEdit }: ProductCardProps
   return (
     <article className="px-4 py-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate font-medium">{product.name}</p>
-          <p className="mt-1 text-sm text-slate-600">{product.category}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <ProductThumb src={product.imageUrl} name={product.name} className="h-12 w-12" />
+          <div className="min-w-0">
+            <p className="truncate font-medium">{product.name}</p>
+            <p className="mt-1 text-sm text-slate-600">{product.category}</p>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {onEdit && (

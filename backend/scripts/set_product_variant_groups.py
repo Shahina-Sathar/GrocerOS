@@ -140,6 +140,82 @@ GROUPS: dict[int, tuple[str, str, str]] = {
     # Pepsi
     413: ('PEPSI COLA 250 ml', 'Pepsi', '250ml'),
     417: ('PEPSI CAN 300ML', 'Pepsi', '300ml can'),
+    # ── Added 2026-10-18, from the products sync_greenland_sheet.py created.
+    # The shop asked for every product sold in several sizes to be one card.
+    # Families the sync already grouped by name (DAIRY MILK, KITKAT, MILKYBAR,
+    # SNICKERS, KADALA MITAI, GLUCOSE, HORLICKS, PUTTUPODI AJMI, COCONUT OIL
+    # PRAKRITHI) only gain their odd-named members here.
+    740: ('RKG GHEE 50g', 'RKG Ghee', '50g'),
+    741: ('RKG GHEE100g', 'RKG Ghee', '100g'),
+    742: ('RKG GHEE 200g', 'RKG Ghee', '200g'),
+    743: ('RKG GHEE 500g', 'RKG Ghee', '500g'),
+    744: ('RKG GHEE 1kg', 'RKG Ghee', '1kg'),
+    745: ('DALDA 100g', 'Dalda', '100g'),
+    746: ('DALDA 200g', 'Dalda', '200g'),
+    747: ('DALDA 500g', 'Dalda', '500g'),
+    748: ('DALDA 1kg', 'Dalda', '1kg'),
+    # Honey: one product in four jar sizes (no brand given in the sheet).
+    442: ('Honey 25g', 'Honey', '25g'),
+    404: ('HONEY 50 GM', 'Honey', '50g'),
+    405: ('HONEY 100 GM@62', 'Honey', '100g'),
+    443: ('HONEY 250G+100g free', 'Honey', '250g + 100g free'),
+    725: ('RICEBRAN OIL500ML', 'Rice Bran Oil', '500ml'),
+    726: ('RICEBRAN OIL 1LITRE', 'Rice Bran Oil', '1L'),
+    # Liberty oil at Rs 80 / Rs 160 is one oil in two sizes. "Sun Liberty 500ml"
+    # (Rs 95) is the sunflower oil, a different product, and stays apart.
+    802: ('OIL LIBERTY', 'Liberty Oil', '500ml'),
+    330: ('Oil Liberty 1Ltr', 'Liberty Oil', '1L'),
+    397: ('500 ML WATER 24 PC', 'Drinking Water', '500ml'),
+    395: ('1LTR WATER V', 'Drinking Water', '1L'),
+    398: ('2LTR WATER 6 PC', 'Drinking Water', '2L'),
+    440: ('BUN 2PCES', 'Bun', '2 pcs'),
+    439: ('Bun 8pces pkt', 'Bun', '8 pcs'),
+    # The sheet sells two different family packs of KitKat (Rs 50 and Rs 130).
+    765: ('KITKAT FAMILY', 'KitKat', 'Family ₹50'),
+    446: ('kitkat family pack', 'KitKat', 'Family ₹130'),
+    764: ('MILKYBAR FAMILY', 'Milkybar', 'Family pack'),
+    766: ('MUNCH', 'Munch', '₹5'),
+    767: ('MUNCH FAMILY', 'Munch', 'Family pack'),
+    384: ('Std HLX 17g Sachet PL+SF Strp', 'Horlicks', '17g sachet'),
+    418: ('50-50 141GM 40PK', 'Britannia 50-50', '₹10'),
+    728: ('50*50BISCUIT', 'Britannia 50-50', '₹25'),
+    729: ('50*50', 'Britannia 50-50', '₹35'),
+    419: ('50-50 MASKA CHASKA 41GM 96PK', '50-50 Maska Chaska', '₹10'),
+    730: ('CHASKAMASKA BISCUIT', '50-50 Maska Chaska', '₹30'),
+    734: ('CHOCOCHIPS 127GM', 'Good Day Chocochip', '127g'),
+    421: ('GD CHOCOCHIPS 200GM 30PK', 'Good Day Chocochip', '200g'),
+    # Groups the sync named from the sheet's capitals, renamed to read like the
+    # rest of the shop (the group name is the card title shoppers see).
+    784: ('DAIRY MILK ₹5', 'Cadbury Dairy Milk', '₹5'),
+    785: ('DAIRY MILK ₹10', 'Cadbury Dairy Milk', '₹10'),
+    786: ('DAIRY MILK ₹20', 'Cadbury Dairy Milk', '₹20'),
+    788: ('DAIRY MILK ₹36', 'Cadbury Dairy Milk', '₹36'),
+    787: ('DAIRY MILK ₹45', 'Cadbury Dairy Milk', '₹45'),
+    791: ('DAIRY MILK ₹55', 'Cadbury Dairy Milk', '₹55'),
+    789: ('DAIRY MILK ₹58', 'Cadbury Dairy Milk', '₹58'),
+    790: ('DAIRY MILK ₹100', 'Cadbury Dairy Milk', '₹100'),
+    757: ('KITKAT ₹10', 'KitKat', '₹10'),
+    758: ('KITKAT ₹30', 'KitKat', '₹30'),
+    762: ('MILKYBAR ₹5', 'Milkybar', '₹5'),
+    763: ('MILKYBAR ₹10', 'Milkybar', '₹10'),
+    759: ('SNICKERS ₹10', 'Snickers', '₹10'),
+    760: ('SNICKERS ₹20', 'Snickers', '₹20'),
+    780: ('KADALA MITAI ₹5', 'Kadala Mittai', '₹5'),
+    781: ('KADALA MITAI ₹10', 'Kadala Mittai', '₹10'),
+    782: ('KADALA MITAI ₹20', 'Kadala Mittai', '₹20'),
+    783: ('KADALA MITAI ₹50', 'Kadala Mittai', '₹50'),
+    752: ('GLUCOSE 100g', 'Glucose', '100g'),
+    753: ('GLUCOSE 250g', 'Glucose', '250g'),
+    755: ('HORLICKS 200g', 'Horlicks', '200g'),
+    756: ('HORLICKS 500g', 'Horlicks', '500g'),
+    793: ('PUTTUPODI AJMI 500g', 'Ajmi Puttu Podi', '500g'),
+    794: ('PUTTUPODI AJMI 1kg', 'Ajmi Puttu Podi', '1kg'),
+    799: ('COCONUT OIL PRAKRITHI 500ML', 'Prakrithi Coconut Oil', '500ml'),
+    800: ('COCONUT OIL PRAKRITHI 1Litre', 'Prakrithi Coconut Oil', '1L'),
+    # Exo ginger bars: a different bar from the plain "Exo Bar" group above.
+    709: ('Exo Bar BE Ging 45g (+20g)', 'Exo Ginger Bar', '45g + 20g free'),
+    711: ('Exo Bar BE Ging 90g (3+1 BP)', 'Exo Ginger Bar', '90g (3+1)'),
+    710: ('Exo Bar BE Ging Rs10 (100g+50g)', 'Exo Ginger Bar', '100g + 50g free'),
 }
 
 # Decided by the shop on 2026-09-25: these are DIFFERENT PRODUCTS, not sizes of
@@ -160,7 +236,9 @@ GROUPS: dict[int, tuple[str, str, str]] = {
 # counting the shelf, and overstating stock would let the shop sell what it
 # does not have. The script prints how much stock leaves the shop so it can be
 # corrected in admin if the shelf says otherwise.
-RETIRE: dict[int, tuple[str, int]] = {
+# An optional third value names the kept row when the two rows are spelled
+# differently (the same product under two names).
+RETIRE: dict[int, tuple[str, int] | tuple[str, int, str]] = {
     # Identical rows; 130 is the one GROUPS uses.
     131: ("ARK Mop 400g", 130),
     132: ("ARK Mop 400g", 130),
@@ -171,6 +249,9 @@ RETIRE: dict[int, tuple[str, int]] = {
     # 67 (Rs 377, sold per piece) matches its 100g/200g siblings. 123 (Rs 390)
     # is set up in grams, which lets the shop sell half a jar. 67's price stays.
     123: ("Milmaghee 500g", 67),
+    # 2026-10-18: the sheet lists the 1kg Aashirvaad atta twice (Rs 75 both), so
+    # the sync created 797 beside the existing 379.
+    797: ("ATTA ASHIRWAD", 379, "Aashirvaad Superior MP Atta 1kg"),
 }
 
 
@@ -234,7 +315,7 @@ async def main(apply: bool) -> None:
         # ── 1. Retire duplicate rows, before grouping ─────────────────────────
         retired = 0
         stock_leaving: list[str] = []
-        for pid, (expected_name, keep_id) in RETIRE.items():
+        for pid, (expected_name, keep_id, *kept_name) in RETIRE.items():
             product, kept = by_id.get(pid), by_id.get(keep_id)
             if product is None or _norm(product.name) != _norm(expected_name):
                 logger.warning(
@@ -242,7 +323,7 @@ async def main(apply: bool) -> None:
                     pid, product.name if product else None, expected_name,
                 )
                 continue
-            if kept is None or not kept.is_active or _norm(kept.name) != _norm(expected_name):
+            if kept is None or not kept.is_active or _norm(kept.name) != _norm(kept_name[0] if kept_name else expected_name):
                 # Never retire a duplicate unless its twin is really there.
                 logger.warning("SKIP retire id=%s: the row to keep (id=%s) is not active", pid, keep_id)
                 continue

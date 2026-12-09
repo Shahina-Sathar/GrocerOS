@@ -1,6 +1,7 @@
 import { Product } from "../../types/product";
 import { Badge } from "../ui/Badge";
 import { formatStock, formatMoney } from "../../utils/formatters";
+import { ProductThumb } from "./ProductThumb";
 
 interface ProductTableProps {
   products: Product[];
@@ -31,7 +32,12 @@ export function ProductTable({ products, onAdjustStock, onClearance, onEdit }: P
         <tbody>
           {products.map((product) => (
             <tr key={product.id} className="border-b border-slate-100">
-              <td className="px-4 py-3 font-medium">{product.name}</td>
+              <td className="px-4 py-3 font-medium">
+                <div className="flex items-center gap-3">
+                  <ProductThumb src={product.imageUrl} name={product.name} />
+                  <span>{product.name}</span>
+                </div>
+              </td>
               <td className="px-4 py-3">{product.category}</td>
               <td
                 className={`px-4 py-3 ${product.stock <= product.lowStockThreshold ? "text-amber-700" : ""}`}

@@ -19,6 +19,7 @@ export interface ApiProduct {
   clearance_discount_percent?: string | null;
   clearance_image_url?: string | null;
   clearance_description?: string | null;
+  image_url?: string | null;
   synced_to_whatsapp?: boolean;
   /** Set together: this product is one size of `variant_group`, labelled `variant_label`. */
   variant_group?: string | null;
@@ -45,6 +46,7 @@ export interface Product {
   clearanceDiscountPercent?: number | null;
   clearanceImageUrl?: string | null;
   clearanceDescription?: string | null;
+  imageUrl?: string | null;
   syncedToWhatsapp?: boolean;
   variantGroup?: string | null;
   variantLabel?: string | null;

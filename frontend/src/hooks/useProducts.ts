@@ -53,6 +53,7 @@ function mapProducts(
     clearanceDiscountPercent: p.clearance_discount_percent ? Number(p.clearance_discount_percent) : null,
     clearanceImageUrl: p.clearance_image_url ?? null,
     clearanceDescription: p.clearance_description ?? null,
+    imageUrl: p.image_url ?? null,
     syncedToWhatsapp: p.synced_to_whatsapp ?? false,
     variantGroup: p.variant_group ?? null,
     variantLabel: p.variant_label ?? null,

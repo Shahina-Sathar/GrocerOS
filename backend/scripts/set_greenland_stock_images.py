@@ -58,6 +58,55 @@ Usage (needs DATABASE_URL pointing at the production database):
      118  3Roses     Open Food Facts 8901030985812                CC BY-SA 3.0  Open Food Facts contributors
       24  Kola Jocker Mushqbudji rice grains close-up.jpg          CC0           Zahoor Ahmad Reshi
           (Joker-brand Kolam rice is sold loose; a generic short-grain raw rice.)
+
+  Added 2026-09-30 (third batch, from the shop's cleaned-up product sheet). Files
+  are in stock/ under the product id; bun.webp and honey.webp are shared by every
+  size. Open Food Facts photos are real Indian packs (CC BY-SA 3.0, "Open Food
+  Facts contributors", world.openfoodfacts.org/product/<barcode>, or
+  world.openbeautyfacts.org for the soaps); a pack of the same product line in
+  another size or edition stands in until the owner photographs the shelf.
+      id   product          source                                     licence       author
+      10   Vanpayar         Sea Island red peas.jpg                    CC BY-SA 4.0  Roemj9999
+      41   Sambaram         Sambaram picture.JPG                       CC BY-SA 4.0  Nithyasrm
+     106   Disposable glass Vasos desechables y sus tapas.jpg          CC BY-SA 4.0  Daniel Jim Carballido
+     108   Newsprint        Vecteezy stack-of-newspaper 1961329.jpg    CC BY 4.0     Bernerlover
+     332   Corn Flour       Cornstarch mixed with water.jpg            CC BY-SA 3.0  kalaya (Picasa)
+     437   Coconut bun      Coconut bun.jpg                            CC BY-SA 4.0  Thamizhpparithi Maari
+     439+  Bun              HK SSP ... Honey Bakery January 2022 Px3   CC BY-SA 4.0  ADEUCKLWAIHOI 20M62
+     404+  Honey            Jar and honey stick.jpg                    CC BY-SA 4.0  Tasmanianbeekeepers
+      70   Milma palada     Open Food Facts 8906137051637              CC BY-SA 3.0  Open Food Facts contributors
+     445   BRU 40G          Open Food Facts 8901030625381              CC BY-SA 3.0  Open Food Facts contributors
+     417   Pepsi can        Open Food Facts 8902080105021 (250ml can)  CC BY-SA 3.0  Open Food Facts contributors
+     305   Lux Jasmine      Open Beauty Facts 8901030948237            CC BY-SA 3.0  Open Beauty Facts contributors
+     306   Lux Rose         Open Beauty Facts 8901030653926            CC BY-SA 3.0  Open Beauty Facts contributors
+     298   Comfort Blue     brand/off-8901030803642.webp (already credited in import_greenland_new_items.py)
+
+  Also uploaded 2026-09-30 for sheet rows not yet in the catalogue (see
+  docs/greenland_image_status.csv for which row gets which file); off-<barcode>-*
+  files are Open Food Facts (CC BY-SA 3.0, "Open Food Facts contributors"):
+      kaduk-mustard.webp         Brown Mustard Seed (Close).jpg            CC BY-SA 4.0  Dsaikia2015
+      kadamutta-quail-eggs.webp  Quail eggs, Rostov-on-Don, Russia.jpg     CC BY 4.0     Vyacheslav Argenberg
+      muffin.webp                Muffin NIH.jpg                            Public domain National Cancer Institute, Renee Comet
+      banana-chips.webp          Kerala banana chips Upperi varuthath.jpg  CC BY-SA 2.0  Ramesh NG
+      coconut-burfi.webp         Coconut Burfi Sweet.jpg                   CC BY-SA 4.0  Nitinshrinivas
+      ragi-flour.webp            Ragi millet flour.jpg                     CC BY-SA 4.0  Medhi jyoti
+
+  Added 2026-10-18 (fourth batch, products created by sync_greenland_sheet.py),
+  Wikimedia Commons, generic photos of the kind of item sold:
+      ajwain.webp           Trachyspermum ammi-1-xavier cottage-yercaud-salem-India.jpg  CC BY-SA 4.0  Yercaud-elango
+      coconut-oil.webp      Coconut oil bottle ... from Kaleeswari Farm.jpg              CC BY-SA 4.0  deadrat
+      fish-scaler.webp      Fish scaling knife-102.jpg                                   CC BY-SA 3.0  Jwh
+      led-torch.webp        Fenix P1D LED flashlight (2739718566).jpg                    CC BY 2.0     Darron Birgenheier
+      loose-tea.webp        Assam-hajua.jpg                                              CC BY-SA 4.0  Oraola
+      plastic-can.webp      Jerrycan type cheap fermentationVessel.JPG                   Public domain KVDP
+      razor-blade.webp      Razor blade (358309802).jpg                                  CC BY 2.0     scott feldstein
+      scissors.webp         Pair of scissors with black handle, 2015-06-07.jpg           CC BY-SA 4.0  Crisco 1492
+      scrub-pads.webp       Haushaltsschwaemme.jpg                                       CC BY-SA 3.0  Moebius1
+      clothes-hangers.webp  Clothes hanger.jpg                                           CC BY-SA 4.0  Yuvaldei
+  and Open Food / Beauty / Products Facts (CC BY-SA 3.0, "Open Food Facts
+  contributors", barcode in the file name): Medimix Transparent, Navratna oil,
+  Boost Rs 5 sachet, Good Day Butter, Sunlight Liquid (an 800ml bottle standing
+  in for the shop's 1kg pouch).
 """
 
 from __future__ import annotations
@@ -121,6 +170,63 @@ IMAGES: dict[int, tuple[str, str]] = {
     98: ('Polo', 'brand/98-polo.webp'),
     118: ('3Roses', 'brand/118-3roses.webp'),
     24: ('Kola Jocker', '24-kola-rice.webp'),
+    # 2026-09-30
+    10: ('Vanpayar', '10-vanpayar-red-cowpea.webp'),
+    41: ('Sambaram', '41-sambaram.webp'),
+    70: ('Milma palada', '70-milma-palada.webp'),
+    106: ('Dispossible glass 150ml', '106-disposable-cups.webp'),
+    108: ('Newsprint', '108-newsprint.webp'),
+    298: ('Comfort Blue 18ml South Ed', 'brand/off-8901030803642.webp'),
+    305: ('Lux Jasmine Dew 100g', '305-lux-jasmine.webp'),
+    306: ('Lux Rose Ritual 100g', '306-lux-rose.webp'),
+    332: ('Corn Flour /kg', '332-corn-flour.webp'),
+    404: ('HONEY 50 GM', 'honey.webp'),
+    405: ('HONEY 100 GM@62', 'honey.webp'),
+    417: ('PEPSI CAN 300ML', '417-pepsi-can.webp'),
+    437: ('COCONUT BUN', '437-coconut-bun.webp'),
+    439: ('Bun 8pces pkt', 'bun.webp'),
+    440: ('BUN 2PCES', 'bun.webp'),
+    442: ('Honey 25g', 'honey.webp'),
+    443: ('HONEY 250G+100g free', 'honey.webp'),
+    445: ('BRU 40G', '445-bru.webp'),
+    # 2026-10-18
+    739: ('AYAMODAKAM/100G', 'ajwain.webp'),
+    799: ('COCONUT OIL PRAKRITHI 500ML', 'coconut-oil.webp'),
+    800: ('COCONUT OIL PRAKRITHI 1Litre', 'coconut-oil.webp'),
+    814: ('FISH CUTTER', 'fish-scaler.webp'),
+    808: ('CHINA TORCH', 'led-torch.webp'),
+    736: ('TEA MONIKA /kg', 'loose-tea.webp'),
+    818: ('CAN 10LITRE', 'plastic-can.webp'),
+    810: ('SWISH BLADE', 'razor-blade.webp'),
+    817: ('SCISSORS PLASTIC HANDLE', 'scissors.webp'),
+    822: ('SILKY SCRUB VESSALS', 'scrub-pads.webp'),
+    823: ('CHAMA SCRUB PLASTIC', 'scrub-pads.webp'),
+    819: ('SHIRT HANGER CLASSIC', 'clothes-hangers.webp'),
+    820: ('SHIRT HANGER PAVAN', 'clothes-hangers.webp'),
+    821: ('SHIRT HANGER SWAPNA', 'clothes-hangers.webp'),
+    828: ('MEDIMIX GLYCERIN GREEN', 'off-8906057531004-medimix-transparent.webp'),
+    724: ('NAVARATNA OIL', 'off-8901248104906-navratna-oil.webp'),
+    381: ('Boost 10g * 720 Sachet', 'off-8909106018327-boost-sachet.webp'),
+    731: ('GOODDAY BUTTER B', 'off-8901063092822-goodday-butter.webp'),
+    311: ('Sunlight Liquid 1kg Pouch', 'off-8901030888847-sunlight-liquid.webp'),
+}
+
+
+# Products saved inactive by import_greenland_new_items.py (no price yet), so
+# their ids are not known here: matched by exact name in the store, and only
+# given an image while they have none. All are Open Food Facts photos of real
+# Indian packs (CC BY-SA 3.0, "Open Food Facts contributors", barcode in the file
+# name); the 250ml Vim bottle stands in for the 115ml and 190ml packs.
+# name -> image file in gs://greenland-logo/stock/
+IMAGES_BY_NAME: dict[str, str] = {
+    'Vim Drp Dishwash Active Gel Yellow 500ml': 'off-8909106018006-vim-gel-500ml.webp',
+    'Vim Drp Ylw DW Btl 250ml Atvgel CP': 'off-8909106017993-vim-gel-250ml.webp',
+    'Vim Drp DW Lmn Act Gel 115ml CP': 'off-8909106017993-vim-gel-250ml.webp',
+    'Vim Liquid 190ml Pouch': 'off-8909106017993-vim-gel-250ml.webp',
+    'BNC Cream Elaichi Delight 50g': 'off-8909081001178-bounce-elaichi.webp',
+    'BNC Crm Pineapple Zing 50g': 'off-8909081001192-bounce-pineapple.webp',
+    'GD CHOCOCHIPS 200GM 30PK': 'off-8901063004207-goodday-chocochip.webp',
+    'CROISSANT COCOA 45GM 45PK': 'off-8901063032446-treat-croissant-cocoa.webp',
 }
 
 
@@ -217,6 +323,28 @@ async def main(apply: bool) -> None:
                 continue
             logger.info("%s id=%-4s %-24s -> %s", "SET " if apply else "WOULD SET", pid, product.name, file)
             product.image_url = url
+            changed += 1
+
+        by_name = {
+            _norm(p.name): p
+            for p in (
+                await session.execute(
+                    select(Product).where(
+                        Product.store_id == store_id, Product.name.in_(list(IMAGES_BY_NAME))
+                    )
+                )
+            ).scalars()
+        }
+        for name, file in IMAGES_BY_NAME.items():
+            product = by_name.get(_norm(name))
+            if product is None:
+                logger.warning("SKIP %r: not found in store %s", name, store_id)
+                skipped += 1
+                continue
+            if product.image_url:
+                continue  # never replace an image someone has already set
+            logger.info("%s id=%-4s %-24s -> %s", "SET " if apply else "WOULD SET", product.id, product.name, file)
+            product.image_url = f"{BASE_URL}/{file}"
             changed += 1
 
         cleared = 0
