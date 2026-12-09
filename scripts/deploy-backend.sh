@@ -51,7 +51,8 @@ rm -f /tmp/backend.tar.gz
 free -m
 
 echo "== 3. migrate (old backend keeps serving meanwhile) =="
-# Adds two nullable columns and an index; the running old code ignores them.
+# Only ever nullable column adds and indexes so far, which Postgres does
+# without rewriting the table; the running old code ignores the new columns.
 if ! timeout 120 $COMPOSE run --rm -T backend alembic upgrade head; then
   echo "!! migration failed or timed out - old backend still serving"
   sudo docker tag "$IMAGE:previous" "$IMAGE:latest"
@@ -70,11 +71,30 @@ echo "health -> $code"
 [ "$code" = "200" ] || rollback
 
 echo "== 5. the new fields are live =="
-if ! curl -sS --max-time 20 "$API/api/v1/storefront/greenland/products" | grep -q '"variant_group"'; then
-  echo "!! /products does not carry variant_group"
-  rollback
-fi
-echo "/products carries variant_group: yes"
+# Each check names a field or route that a *previous* deploy added, and a new
+# one is appended whenever something ships. The point is to catch an image that
+# starts and answers /health while serving the wrong code - which a plain health
+# check cannot tell apart from a good deploy.
+check() {
+  local label="$1" url="$2" needle="$3"
+  if ! curl -sS --max-time 20 "$url" | grep -q "$needle"; then
+    echo "!! $label"
+    rollback
+  fi
+  echo "ok: $label"
+}
+
+check "/products carries variant_group" \
+  "$API/api/v1/storefront/greenland/products" '"variant_group"'
+# The money page reads Cashfree live; this is its only route.
+check "/money/overview is mounted" "$API/openapi.json" '"/api/v1/money/overview"'
+# Order progress: the public order payload must carry the fulfilment stages, or
+# the storefront's tracking page has nothing to show.
+check "the public order payload carries its timeline" \
+  "$API/openapi.json" '"delivery_status_label"'
+check "the order timeline step schema is published" \
+  "$API/openapi.json" 'OrderTimelineStep'
+
 $COMPOSE ps
 
 free -m
