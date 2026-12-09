@@ -94,6 +94,11 @@ check "the public order payload carries its timeline" \
   "$API/openapi.json" '"delivery_status_label"'
 check "the order timeline step schema is published" \
   "$API/openapi.json" 'OrderTimelineStep'
+# Customers are shown a generated code instead of the sale's primary key. This
+# field is how the admin can still match one, so its presence proves the image
+# carries the change rather than merely starting.
+check "orders carry a customer-facing reference" \
+  "$API/openapi.json" '"public_reference"'
 
 $COMPOSE ps
 

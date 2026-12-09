@@ -38,11 +38,13 @@ export function PayTestPage() {
 
   // Convenience: if this browser has a recent order, borrow its UPI id so the
   // tester does not have to type it. ?vpa= always wins.
-  const lastOrderId = Number(params.get("order") || 0);
+  // ?order= takes an order code now. A bare number still resolves, so a link
+  // someone had saved for this diagnostics page keeps working.
+  const lastOrderRef = (params.get("order") || "").trim();
   const { data: order } = useQuery({
-    queryKey: ["paytest-order", lastOrderId],
-    queryFn: () => storefrontApi.getOrder(lastOrderId, orderToken || cartToken || ""),
-    enabled: Number.isFinite(lastOrderId) && lastOrderId > 0 && !!(orderToken || cartToken),
+    queryKey: ["paytest-order", lastOrderRef],
+    queryFn: () => storefrontApi.getOrder(lastOrderRef, orderToken || cartToken || ""),
+    enabled: !!lastOrderRef && !!(orderToken || cartToken),
   });
 
   const [vpa, setVpa] = useState(params.get("vpa") || "");

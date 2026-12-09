@@ -45,24 +45,28 @@ export const storefrontApi = {
   }) =>
     api.post<Order>(`/storefront/${STORE_SLUG}/checkout`, payload).then((r) => r.data),
 
-  getOrder: (orderId: number, token: string) =>
-    api.get<Order>(`/storefront/${STORE_SLUG}/orders/${orderId}`, { params: { token } }).then((r) => r.data),
+  getOrder: (reference: string, token: string) =>
+    api
+      .get<Order>(`/storefront/${STORE_SLUG}/orders/${reference}`, { params: { token } })
+      .then((r) => r.data),
 
   /** Open a gateway payment for an order; returns the checkout session. */
-  createPaymentSession: (orderId: number, token: string) =>
+  createPaymentSession: (reference: string, token: string) =>
     api
       .post<PaymentSession>(
         `/payments/${STORE_SLUG}/session`,
         null,
-        { params: { order_id: orderId, token } }
+        // Still called order_id on the wire so an order page served from a
+        // cached bundle keeps working; the value is the customer-facing code.
+        { params: { order_id: reference, token } }
       )
       .then((r) => r.data),
 
   /** Tell the store the shopper has paid, with the reference from their UPI app. */
-  claimPayment: (orderId: number, token: string, reference: string) =>
+  claimPayment: (orderRef: string, token: string, reference: string) =>
     api
       .post<Order>(
-        `/storefront/${STORE_SLUG}/orders/${orderId}/claim-payment`,
+        `/storefront/${STORE_SLUG}/orders/${orderRef}/claim-payment`,
         { reference },
         { params: { token } }
       )

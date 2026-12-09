@@ -27,6 +27,7 @@ from app.models.sale import Sale, SaleItem
 from app.models.store import Store
 from app.models.store_whatsapp_config import StoreWhatsAppConfig
 from app.services import order_status_service
+from app.utils.order_reference import new_reference
 from app.utils.upi import vpa_problem
 
 logger = logging.getLogger(__name__)
@@ -354,7 +355,7 @@ async def cart_to_read(session: AsyncSession, cart: Cart) -> dict:
 # ── Checkout & orders ─────────────────────────────────────────────────────────
 
 
-def build_upi_intent(store: Store, amount: Decimal, order_id: int) -> str:
+def build_upi_intent(store: Store, amount: Decimal, order_id: int | str) -> str:
     """Build a standard UPI deep link (no PSP) for the customer's UPI app.
 
     The payee `pa` keeps the RAW "@" (never percent-encode it to %40): some UPI
@@ -364,6 +365,10 @@ def build_upi_intent(store: Store, amount: Decimal, order_id: int) -> str:
 
     `mc` (5411 = grocery/supermarket) and `mode=01` mirror the store's own
     merchant QR payload; `tr` is the unique order reference.
+
+    `order_id` is the customer-facing reference, not the sale's primary key:
+    both `tn` and `tr` show up in the payer's own UPI app, so passing the key
+    would put the shop's order count in front of every customer who pays.
     """
     payee = (store.upi_id or "").strip()
     if not payee:
@@ -394,16 +399,21 @@ def sale_to_order_payload(store: Store, sale: Sale) -> dict:
     # at all. Withholding it here means the storefront cannot show a QR for an
     # order the shopper was told to settle at the door.
     is_cod = sale.payment_method == COD_PAYMENT_METHOD
+    reference = sale.public_reference or str(sale.id)
     return {
-        "order_id": sale.id,
+        # The customer-facing code, not `sale.id` - see
+        # app/utils/order_reference.py for why the key never leaves the admin.
+        "reference": reference,
         "total_amount": sale.total_amount,
         "payment_status": sale.payment_status,
         "payment_method": sale.payment_method,
-        "upi_intent": "" if is_cod else build_upi_intent(store, sale.total_amount, sale.id),
+        "upi_intent": (
+            "" if is_cod else build_upi_intent(store, sale.total_amount, reference)
+        ),
         "upi_id": "" if is_cod else (store.upi_id or ""),
         "upi_name": store.upi_name,
         "payment_utr": sale.payment_utr,
-        "note": f"Order #{sale.id}",
+        "note": f"Order #{reference}",
         "created_at": sale.created_at,
         # Where the order has got to. This is the whole reason the storefront
         # can show progress: the payload used to stop at payment, so the page
@@ -413,6 +423,48 @@ def sale_to_order_payload(store: Store, sale: Sale) -> dict:
         "delivery_status_label": order_status_service.label(sale.delivery_status),
         "timeline": order_status_service.timeline(sale),
     }
+
+
+async def allocate_reference(session: AsyncSession, attempts: int = 6) -> str:
+    """A customer-facing code that is not already taken.
+
+    The column's unique index is the real guarantee, but an IntegrityError
+    here would surface as a failed checkout on an order the shopper has
+    already paid attention to. One indexed lookup is cheaper than that, and a
+    second collision in 730 million is not worth a third.
+    """
+    for _ in range(attempts):
+        reference = new_reference()
+        taken = (
+            await session.execute(
+                select(Sale.id).where(Sale.public_reference == reference).limit(1)
+            )
+        ).scalar_one_or_none()
+        if taken is None:
+            return reference
+    # Astronomically unlikely, so treat it as a sign something is wrong with
+    # the generator rather than papering over it with a longer code.
+    raise RuntimeError("could not allocate a unique order reference")
+
+
+def order_key_matches(sale: Sale, key: str) -> bool:
+    """Whether `key` from a URL identifies this order.
+
+    The cart token already identifies the order on its own; this is the
+    cross-check that the path segment agrees with it. So accepting the old
+    numeric sale id here leaks nothing - a caller still needs the token - and
+    it keeps working every tracking link that was sent to a customer before
+    references existed.
+
+    What changed is only what we *emit*: the payload now carries the reference
+    and never the id.
+    """
+    key = (key or "").strip()
+    if not key:
+        return False
+    if sale.public_reference and key.upper() == sale.public_reference:
+        return True
+    return key == str(sale.id)
 
 
 async def get_sale_by_cart_token(
@@ -507,6 +559,8 @@ async def checkout(
         delivery_address=data.delivery_address,
         # Guards the customer's order lookup without a login.
         payment_reference=cart.token,
+        # What the customer is shown instead of this row's id.
+        public_reference=await allocate_reference(session),
     )
     session.add(sale)
     await session.flush()

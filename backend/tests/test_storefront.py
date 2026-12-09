@@ -224,6 +224,7 @@ async def test_checkout_returns_existing_order_when_cart_converted():
     store = _store()
     sale = MagicMock()
     sale.id = 7
+    sale.public_reference = "4K7M2P"
     sale.total_amount = Decimal("150.00")
     sale.payment_status = "pending"
     sale.payment_method = "upi"
@@ -236,7 +237,11 @@ async def test_checkout_returns_existing_order_when_cart_converted():
     ):
         payload = await storefront_service.checkout(session, store, "tok-1", MagicMock())
 
-    assert payload["order_id"] == 7
+    assert payload["reference"] == "4K7M2P"
+    # The sale id must not travel to the customer in any form, including the
+    # note their own UPI app shows them.
+    assert payload["note"] == "Order #4K7M2P"
+    assert "Order%20%234K7M2P" in payload["upi_intent"]
     assert "upi://pay" in payload["upi_intent"]
 
 
@@ -294,6 +299,13 @@ async def test_checkout_creates_web_sale_and_converts_cart():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # The reference allocator checks the new code is free, which a bare
+        # AsyncMock answers with a truthy coroutine - so every attempt looks
+        # taken and the allocator gives up. Pinned to a known code here,
+        # which also lets the payload assertions name it.
+        patch.object(
+            storefront_service, "allocate_reference", new=AsyncMock(return_value="4K7M2P")
+        ),
         # Checkout messages the shop and the customer on the way out. These
         # tests are about the order it creates, and a bare AsyncMock session
         # cannot answer the notifiers' queries truthfully - every attribute
@@ -340,6 +352,13 @@ async def test_checkout_pay_on_delivery_carries_no_upi_payload():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # The reference allocator checks the new code is free, which a bare
+        # AsyncMock answers with a truthy coroutine - so every attempt looks
+        # taken and the allocator gives up. Pinned to a known code here,
+        # which also lets the payload assertions name it.
+        patch.object(
+            storefront_service, "allocate_reference", new=AsyncMock(return_value="4K7M2P")
+        ),
         # Checkout messages the shop and the customer on the way out. These
         # tests are about the order it creates, and a bare AsyncMock session
         # cannot answer the notifiers' queries truthfully - every attribute
@@ -385,6 +404,13 @@ async def test_checkout_falls_back_to_upi_for_an_unknown_payment_method():
     with (
         patch.object(storefront_service, "get_cart_by_token", new=AsyncMock(return_value=cart)),
         patch.object(storefront_service, "record_stock_movement_for_sale", new=AsyncMock()),
+        # The reference allocator checks the new code is free, which a bare
+        # AsyncMock answers with a truthy coroutine - so every attempt looks
+        # taken and the allocator gives up. Pinned to a known code here,
+        # which also lets the payload assertions name it.
+        patch.object(
+            storefront_service, "allocate_reference", new=AsyncMock(return_value="4K7M2P")
+        ),
         # Checkout messages the shop and the customer on the way out. These
         # tests are about the order it creates, and a bare AsyncMock session
         # cannot answer the notifiers' queries truthfully - every attribute

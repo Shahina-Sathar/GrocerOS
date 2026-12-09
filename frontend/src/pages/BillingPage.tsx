@@ -743,6 +743,14 @@ export function BillingPage() {
                       <div>
                         <p className="font-medium">
                           Order #{order.id}
+                          {/* The code the customer sees. They are never shown
+                              order.id, so this is the only number both sides of
+                              a phone call have. */}
+                          {order.public_reference && (
+                            <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                              {order.public_reference}
+                            </span>
+                          )}
                           {order.customer_name && ` · ${order.customer_name}`}
                         </p>
                         <p className="text-sm text-slate-500">

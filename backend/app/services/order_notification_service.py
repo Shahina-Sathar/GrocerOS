@@ -444,7 +444,7 @@ CONFIRMED_MESSAGE = (
 
 
 def _tracking_suffix(sale: Sale) -> str | None:
-    """The variable tail of the tracking link: "<order id>-<token>".
+    """The variable tail of the tracking link: "<reference>-<token>".
 
     The order page authenticates on the cart token, so a link that works
     without a login has to carry it. That is sound here - it goes only to the
@@ -454,12 +454,16 @@ def _tracking_suffix(sale: Sale) -> str | None:
     the address held in the approved template, and `?` surviving that
     round-trip unencoded is not something to depend on.
 
-    Split back apart on the *first* hyphen only: the order id has none, and the
-    token is url-safe base64, which does.
+    Split back apart on the *first* hyphen only: the reference has none, and
+    the token is url-safe base64, which does.
+
+    The reference and not `sale.id`, because this link is what the customer
+    opens and what sits in their browser's address bar - putting the key there
+    would hand over the shop's order count no matter what the page displays.
     """
     if not sale.payment_reference:
         return None
-    return f"{sale.id}-{sale.payment_reference}"
+    return f"{sale.public_reference or sale.id}-{sale.payment_reference}"
 
 
 def _tracking_url(store: Store, sale: Sale) -> str | None:
@@ -531,7 +535,7 @@ async def _send_to_customer(
                 # store, what has happened.
                 [
                     _param(sale.customer_name, "there"),
-                    _param(sale.id),
+                    _param(sale.public_reference or sale.id),
                     _param(store.name),
                     _param(sentence),
                 ],
@@ -539,7 +543,10 @@ async def _send_to_customer(
                 url_suffix=suffix,
             )
         else:
-            text = f"*Order #{sale.id}* — {store.name}\n\n{sentence}"
+            text = (
+                f"*Order #{sale.public_reference or sale.id}* — {store.name}"
+                f"\n\n{sentence}"
+            )
             if link:
                 text += f"\n\nFollow your order: {link}"
             response = await api.send_text(number, text)

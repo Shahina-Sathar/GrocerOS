@@ -50,7 +50,7 @@ export function OrdersPage() {
           </h2>
           <div className="mt-3 space-y-4">
             {active.map((order) => (
-              <OrderCard key={order.order_id} order={order} expanded />
+              <OrderCard key={order.reference} order={order} expanded />
             ))}
           </div>
         </section>
@@ -63,7 +63,7 @@ export function OrdersPage() {
           </h2>
           <div className="mt-3 space-y-3">
             {past.map((order) => (
-              <OrderCard key={order.order_id} order={order} />
+              <OrderCard key={order.reference} order={order} />
             ))}
           </div>
         </section>
@@ -86,11 +86,11 @@ function OrderCard({ order, expanded = false }: { order: Order; expanded?: boole
   return (
     <div className="card p-5">
       <Link
-        to={`/order/${order.order_id}`}
+        to={`/order/${order.reference}`}
         className="flex items-start justify-between gap-3 rounded-xl"
       >
         <div className="min-w-0">
-          <p className="font-bold text-slate-900">Order #{order.order_id}</p>
+          <p className="font-bold text-slate-900">Order #{order.reference}</p>
           <p
             className={`mt-0.5 text-sm font-semibold ${
               cancelled ? "text-red-600" : "text-brand-700"

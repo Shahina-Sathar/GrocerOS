@@ -20,27 +20,28 @@ import { useCartStore } from "../stores/cartStore";
  */
 export function TrackPage() {
   const { ref } = useParams<{ ref: string }>();
-  const [orderId, token] = splitRef(ref);
+  const [orderRef, token] = splitRef(ref);
 
   // Written in an effect rather than during render: this is a store mutation,
   // and React may render a component twice before committing it.
   useEffect(() => {
     // Also adds it to the remembered list, so a link tapped on a phone that
     // has never visited the shop leaves a way back that outlives the message.
-    if (orderId && token) useCartStore.getState().trackOrder(Number(orderId), token);
-  }, [orderId, token]);
+    if (orderRef && token) useCartStore.getState().trackOrder(orderRef, token);
+  }, [orderRef, token]);
 
-  if (!orderId || !token) return <Navigate to="/" replace />;
-  return <Navigate to={`/order/${orderId}`} replace />;
+  if (!orderRef || !token) return <Navigate to="/" replace />;
+  return <Navigate to={`/order/${orderRef}`} replace />;
 }
 
 function splitRef(ref: string | undefined): [string | null, string | null] {
   const at = ref?.indexOf("-") ?? -1;
   if (!ref || at < 1) return [null, null];
-  const orderId = ref.slice(0, at);
+  const orderRef = ref.slice(0, at);
   const token = ref.slice(at + 1);
-  // The id segment must be digits: anything else is a mangled or guessed link,
-  // and sending it on would just render a 404 under a tracking heading.
-  if (!/^\d+$/.test(orderId) || !token) return [null, null];
-  return [orderId, token];
+  // The first segment is an order code, or a bare number for a link sent
+  // before codes existed. Anything else is mangled or guessed, and passing it
+  // on would render a 404 under a tracking heading.
+  if (!/^[0-9A-Za-z]{1,12}$/.test(orderRef) || !token) return [null, null];
+  return [orderRef, token];
 }

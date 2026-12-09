@@ -64,14 +64,14 @@ export function CheckoutPage() {
       // Stored against the order id as well, so the shopper can find this
       // order again after closing the tab - and so placing another order does
       // not overwrite the token this one is still reachable by.
-      if (cartToken) useCartStore.getState().trackOrder(order.order_id, cartToken);
+      if (cartToken) useCartStore.getState().trackOrder(order.reference, cartToken);
       try {
         const fresh = await storefrontApi.getOrCreateCart(phoneValue || "");
         useCartStore.getState().applyCart(fresh);
       } catch {
         // Non-fatal: the next init will reconcile the cart.
       }
-      navigate(`/order/${order.order_id}`, { replace: true });
+      navigate(`/order/${order.reference}`, { replace: true });
     } catch (err) {
       toast.error(getApiError(err));
     } finally {

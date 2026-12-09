@@ -26,8 +26,7 @@ import { useCartStore } from "../stores/cartStore";
 import { formatINR } from "../utils/format";
 
 export function OrderPage() {
-  const { id } = useParams<{ id: string }>();
-  const orderId = Number(id);
+  const { id: orderRef = "" } = useParams<{ id: string }>();
   const cartToken = useCartStore((s) => s.cartToken);
   const orderToken = useCartStore((s) => s.orderToken);
   const tracked = useCartStore((s) => s.orders);
@@ -35,16 +34,16 @@ export function OrderPage() {
   // placed last, so relying on it alone meant placing a second order broke the
   // first one's page while it was still being delivered.
   const token =
-    tracked?.find((o) => o.id === orderId)?.token || orderToken || cartToken || "";
+    tracked?.find((o) => o.ref === orderRef)?.token || orderToken || cartToken || "";
   const queryClient = useQueryClient();
 
   const [reference, setReference] = useState("");
   const [showClaim, setShowClaim] = useState(false);
 
   const { data: order } = useQuery({
-    queryKey: ["order", orderId],
-    queryFn: () => storefrontApi.getOrder(orderId, token),
-    enabled: Number.isFinite(orderId) && !!token,
+    queryKey: ["order", orderRef],
+    queryFn: () => storefrontApi.getOrder(orderRef, token),
+    enabled: !!orderRef && !!token,
     refetchInterval: 15000,
   });
 
@@ -54,7 +53,7 @@ export function OrderPage() {
   // comes back to an order still waiting.
   const pay = useMutation({
     mutationFn: async () => {
-      const session = await storefrontApi.createPaymentSession(orderId, token);
+      const session = await storefrontApi.createPaymentSession(orderRef, token);
       await openCashfreeCheckout(session.payment_session_id, session.is_test_mode);
     },
     onError: (err) =>
@@ -62,9 +61,9 @@ export function OrderPage() {
   });
 
   const claim = useMutation({
-    mutationFn: (ref: string) => storefrontApi.claimPayment(orderId, token, ref),
+    mutationFn: (ref: string) => storefrontApi.claimPayment(orderRef, token, ref),
     onSuccess: (updated) => {
-      queryClient.setQueryData(["order", orderId], updated);
+      queryClient.setQueryData(["order", orderRef], updated);
       setShowClaim(false);
       setReference("");
       toast.success("Thanks — the store has been notified");
@@ -149,7 +148,7 @@ export function OrderPage() {
         </div>
         <h1 className="mt-4 font-display text-3xl font-semibold">{heading}</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Order <span className="font-bold text-slate-700">#{order.order_id}</span>
+          Order <span className="font-bold text-slate-700">#{order.reference}</span>
         </p>
 
         <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-card ring-1 ring-slate-100">
@@ -254,7 +253,7 @@ export function OrderPage() {
 
               <UpiQrPanel
                 intent={order.upi_intent}
-                orderId={order.order_id}
+                orderId={order.reference}
                 tone="secondary"
               />
 

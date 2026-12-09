@@ -35,6 +35,12 @@ class Sale(TimestampMixin, Base):
     delivery_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     meta_order_reference: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    # The order number the customer is shown, instead of this row's primary
+    # key. `id` counts every sale the shop has ever made, so putting it in front
+    # of a customer publishes the shop's order volume and lets them watch it
+    # climb between visits. Null on a till sale, which is never shown to anyone.
+    # See app/utils/order_reference.py.
+    public_reference: Mapped[str | None] = mapped_column(String(12), unique=True, index=True)
     # Web storefront orders track manual UPI payment state (no PSP):
     # pending -> claimed (shopper says they paid) -> paid | failed | refunded.
     payment_status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)

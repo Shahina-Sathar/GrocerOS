@@ -69,7 +69,8 @@ export type PaymentMethod = "upi" | "cod";
 /** What the backend returns when it opens a gateway payment for an order. */
 export interface PaymentSession {
   payment_session_id: string;
-  order_id: number;
+  /** The customer-facing order code. Named order_id for wire compatibility. */
+  order_id: string;
   /** Sandbox keys, so the SDK must be started in sandbox mode too. */
   is_test_mode: boolean;
 }
@@ -86,7 +87,14 @@ export interface OrderTimelineStep {
 }
 
 export interface Order {
-  order_id: number;
+  /**
+   * The order number shown to the customer, e.g. "4K7M2P".
+   *
+   * Deliberately not the sale's database id: that counts every sale the shop
+   * has ever made, so showing it tells the customer the shop's order volume
+   * and lets them watch it climb between visits.
+   */
+  reference: string;
   total_amount: number;
   payment_status: PaymentStatus | string;
   payment_method: PaymentMethod | string;

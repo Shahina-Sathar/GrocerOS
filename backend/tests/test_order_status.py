@@ -46,6 +46,7 @@ class FakeSale:
         self.payment_status = "paid"
         self.payment_utr = None
         self.payment_reference = "tok-abc"
+        self.public_reference = "4K7M2P"
         self.customer_name = "Asha"
         self.customer_phone = "9900000000"
         self.delivery_address = "Padanilam"
@@ -87,6 +88,9 @@ def test_public_order_payload_carries_the_delivery_status_and_timeline():
 
     assert payload["delivery_status"] == oss.OUT_FOR_DELIVERY
     assert payload["delivery_status_label"] == "Out for delivery"
+    # Never the sale id: see app/utils/order_reference.py.
+    assert payload["reference"] == "4K7M2P"
+    assert "order_id" not in payload
     assert [step["status"] for step in payload["timeline"]] == list(oss.STAGES)
 
 
@@ -243,15 +247,23 @@ def test_the_api_rejects_an_unknown_status():
 # ── The tracking link ─────────────────────────────────────────────────────────
 
 
-def test_the_tracking_suffix_splits_back_into_order_and_token():
+def test_the_tracking_suffix_splits_back_into_reference_and_token():
     """Split on the first hyphen only: the token is url-safe base64, which
-    contains hyphens of its own."""
-    sale = FakeSale(id=57, payment_reference="ab-cd_ef-gh")
+    contains hyphens of its own, while the reference's alphabet has none."""
+    sale = FakeSale(id=57, public_reference="4K7M2P", payment_reference="ab-cd_ef-gh")
     suffix = ons._tracking_suffix(sale)
 
-    order_id, token = suffix.split("-", 1)
-    assert order_id == "57"
+    reference, token = suffix.split("-", 1)
+    assert reference == "4K7M2P"
     assert token == "ab-cd_ef-gh"
+
+
+def test_the_tracking_link_never_carries_the_sale_id():
+    """The link sits in the customer's address bar, so a key there would hand
+    over the shop's order count whatever the page chooses to display."""
+    sale = FakeSale(id=1234, public_reference="4K7M2P")
+    assert "1234" not in ons._tracking_suffix(sale)
+    assert "1234" not in ons._tracking_url(_store(), sale)
 
 
 def test_there_is_no_tracking_link_without_a_token():
@@ -261,7 +273,7 @@ def test_there_is_no_tracking_link_without_a_token():
 
 def test_the_tracking_url_does_not_double_a_slash():
     store = _store(storefront_url="https://greenland.millx.in/")
-    assert ons._tracking_url(store, FakeSale()) == "https://greenland.millx.in/t/57-tok-abc"
+    assert ons._tracking_url(store, FakeSale()) == "https://greenland.millx.in/t/4K7M2P-tok-abc"
 
 
 def test_there_is_no_tracking_url_when_the_store_has_no_storefront():
@@ -293,8 +305,8 @@ async def test_a_status_update_goes_out_as_a_template_with_the_tracking_link():
     args, kwargs = api.send_template.await_args
     assert args[0] == "919900000000"  # normalised to international
     assert args[1] == ons.TEMPLATE_ORDER_STATUS
-    assert args[2] == ["Asha", "57", "Greenland", oss.MESSAGES[oss.OUT_FOR_DELIVERY]]
-    assert kwargs["url_suffix"] == "57-tok-abc"
+    assert args[2] == ["Asha", "4K7M2P", "Greenland", oss.MESSAGES[oss.OUT_FOR_DELIVERY]]
+    assert kwargs["url_suffix"] == "4K7M2P-tok-abc"
     assert sale.customer_alert_error is None
     assert sale.customer_alerted_at is not None
 
@@ -362,7 +374,7 @@ async def test_the_free_form_fallback_carries_the_link_as_text():
         await ons.notify_customer_status(AsyncMock(), _store(), sale)
 
     body = api.send_text.await_args.args[1]
-    assert "https://greenland.millx.in/t/57-tok-abc" in body
+    assert "https://greenland.millx.in/t/4K7M2P-tok-abc" in body
     assert oss.MESSAGES[oss.DELIVERED] in body
 
 

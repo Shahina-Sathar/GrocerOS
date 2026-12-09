@@ -65,6 +65,10 @@ class SaleRead(BaseSchema):
     payment_status: str = "pending"
     payment_reference: str | None = None
     payment_utr: str | None = None
+    #: The code the customer sees for this order. Shown in the admin so that a
+    #: customer quoting it on the phone can be matched to a row - without it
+    #: the reference would be a number only one side of the conversation has.
+    public_reference: str | None = None
     payment_claimed_at: datetime | None = None
     paid_at: datetime | None = None
     # Whether the shopkeeper's alert for this order actually got out. Shown in

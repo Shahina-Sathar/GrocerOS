@@ -29,7 +29,7 @@ export function ActiveOrderBanner() {
   return (
     <div className="border-b border-brand-900/10 bg-brand-50">
       <Link
-        to={`/order/${order.order_id}`}
+        to={`/order/${order.reference}`}
         className="page flex min-h-[44px] items-center gap-3 py-2 text-sm transition hover:bg-brand-100/60"
       >
         <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-700 text-white">
@@ -38,7 +38,7 @@ export function ActiveOrderBanner() {
           <span className="absolute inset-0 animate-ping rounded-full bg-brand-500 opacity-40" />
         </span>
         <span className="min-w-0 flex-1 truncate">
-          <span className="font-bold text-brand-900">Order #{order.order_id}</span>
+          <span className="font-bold text-brand-900">Order #{order.reference}</span>
           <span className="text-brand-800"> · {stage}</span>
           {active.length > 1 && (
             <span className="text-brand-700"> (+{active.length - 1} more)</span>

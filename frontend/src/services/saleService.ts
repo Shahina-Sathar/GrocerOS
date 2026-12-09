@@ -32,6 +32,14 @@ export interface Sale {
   payment_reference: string | null;
   /** The UPI reference the customer gave when they said they had paid. */
   payment_utr: string | null;
+  /**
+   * The order code the customer sees, e.g. "4K7M2P".
+   *
+   * They are never shown `id`, because it counts every sale the shop has made.
+   * So this is the only number both sides of a phone call have — show it
+   * wherever a customer might quote it.
+   */
+  public_reference: string | null;
   payment_claimed_at: string | null;
   paid_at: string | null;
   /** When the shopkeeper's WhatsApp alert for this order was attempted. */

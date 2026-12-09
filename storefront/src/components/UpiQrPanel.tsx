@@ -63,7 +63,8 @@ export function UpiQrPanel({
   tone = "primary",
 }: {
   intent: string;
-  orderId: number;
+  /** The customer-facing order code, e.g. "4K7M2P". */
+  orderId: string;
   /** "secondary" when something above this is already the primary action. */
   tone?: "primary" | "secondary";
 }) {

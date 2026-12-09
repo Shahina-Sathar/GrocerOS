@@ -163,24 +163,30 @@ async def checkout(
     return await storefront_service.checkout(session, store, x_cart_token, data)
 
 
-@router.get("/{slug}/orders/{order_id}", response_model=OrderRead)
+@router.get("/{slug}/orders/{order_key}", response_model=OrderRead)
 async def get_order(
     slug: str,
-    order_id: int,
+    order_key: str,
     token: str = Query(default=""),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """One order, by its customer-facing reference.
+
+    A string rather than an int because the reference replaced the sale id in
+    everything the customer sees. Old numeric links still resolve - see
+    `order_key_matches` - so a tracking link already sent keeps working.
+    """
     store = await _require_store(session, slug)
     sale = await storefront_service.get_sale_by_cart_token(session, store.id, token)
-    if sale is None or sale.id != order_id:
+    if sale is None or not storefront_service.order_key_matches(sale, order_key):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return storefront_service.sale_to_order_payload(store, sale)
 
 
-@router.post("/{slug}/orders/{order_id}/claim-payment", response_model=OrderRead)
+@router.post("/{slug}/orders/{order_key}/claim-payment", response_model=OrderRead)
 async def claim_payment(
     slug: str,
-    order_id: int,
+    order_key: str,
     data: PaymentClaimIn,
     token: str = Query(default=""),
     session: AsyncSession = Depends(get_session),
@@ -192,6 +198,6 @@ async def claim_payment(
     """
     store = await _require_store(session, slug)
     sale = await storefront_service.get_sale_by_cart_token(session, store.id, token)
-    if sale is None or sale.id != order_id:
+    if sale is None or not storefront_service.order_key_matches(sale, order_key):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return await storefront_service.claim_payment(session, store, sale, data.reference)

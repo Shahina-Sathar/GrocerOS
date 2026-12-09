@@ -118,7 +118,7 @@ async def _config_for_payload(session: AsyncSession, payload: dict):
 @router.post("/{slug}/session")
 async def create_session(
     slug: str,
-    order_id: int,
+    order_key: str = Query(alias="order_id"),
     token: str = Query(default=""),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -129,7 +129,10 @@ async def create_session(
     """
     store = await storefront_service.require_store(session, slug)
     sale = await storefront_service.get_sale_by_cart_token(session, store.id, token)
-    if sale is None or sale.id != order_id:
+    # `order_id` keeps its name on the wire so an order page served from a
+    # cached bundle still works; the value is now the customer-facing
+    # reference, and the old numeric form still resolves.
+    if sale is None or not storefront_service.order_key_matches(sale, order_key):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
     if sale.payment_status == storefront_service.PAYMENT_STATUS_PAID:
@@ -165,6 +168,9 @@ async def create_session(
     await session.commit()
     return {
         "payment_session_id": payment_session_id,
-        "order_id": sale.id,
+        # The customer-facing code, not the sale id: this response goes to the
+        # shopper's browser, so the key would be readable there whatever the
+        # page displays.
+        "order_id": sale.public_reference or str(sale.id),
         "is_test_mode": (await payment_gateway_service.get_payment_config(session, store.id)).is_test_mode,
     }

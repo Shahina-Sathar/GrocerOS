@@ -46,9 +46,9 @@ export function MobileActionBar() {
             and with no order to follow there would be nothing behind it. */}
         {activeOrders.length > 0 && (
           <Link
-            to={`/order/${activeOrders[activeOrders.length - 1].order_id}`}
+            to={`/order/${activeOrders[activeOrders.length - 1].reference}`}
             className={`${side} relative`}
-            aria-label={`Track order ${activeOrders[activeOrders.length - 1].order_id}`}
+            aria-label={`Track order ${activeOrders[activeOrders.length - 1].reference}`}
           >
             <PackageSearch className="h-5 w-5" aria-hidden /> Order
             {activeOrders.length > 1 && (

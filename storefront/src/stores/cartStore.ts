@@ -23,9 +23,18 @@ interface PendingAdd {
  * order's page while it was still being delivered.
  */
 export interface TrackedOrder {
-  id: number;
+  /** The customer-facing order code, e.g. "4K7M2P". */
+  ref: string;
   token: string;
   /** ISO timestamp, used only to drop orders old enough to be uninteresting. */
+  placedAt: string;
+}
+
+/** What this list looked like before orders were keyed by reference. */
+interface LegacyTrackedOrder {
+  id?: number;
+  ref?: string;
+  token: string;
   placedAt: string;
 }
 
@@ -42,6 +51,24 @@ function prune(orders: TrackedOrder[]): TrackedOrder[] {
       return Number.isNaN(at) || at >= cutoff;
     })
     .slice(0, MAX_TRACKED);
+}
+
+/**
+ * Bring a stored list forward to being keyed by reference.
+ *
+ * Shoppers have orders saved under a numeric id from before references
+ * existed. The API still resolves those ids, so carrying them over as the
+ * `ref` keeps a tracked order reachable instead of quietly dropping it from
+ * someone's list mid-delivery.
+ */
+function adopt(orders: LegacyTrackedOrder[]): TrackedOrder[] {
+  return orders
+    .map(({ id, ref, token, placedAt }) => ({
+      ref: ref ?? (id !== undefined ? String(id) : ""),
+      token,
+      placedAt,
+    }))
+    .filter((o) => o.ref && o.token);
 }
 
 interface CartState {
@@ -68,8 +95,8 @@ interface CartState {
   removeItem: (itemId: number) => Promise<void>;
   closePhonePrompt: () => void;
   setDrawerOpen: (open: boolean) => void;
-  /** Remember an order so it can be reopened later. Idempotent per id. */
-  trackOrder: (id: number, token: string) => void;
+  /** Remember an order so it can be reopened later. Idempotent per reference. */
+  trackOrder: (ref: string, token: string) => void;
   reset: () => void;
 }
 
@@ -159,15 +186,15 @@ export const useCartStore = create<CartState>()(
 
       setDrawerOpen: (open) => set({ drawerOpen: open }),
 
-      trackOrder: (id, token) => {
-        if (!id || !token) return;
+      trackOrder: (ref, token) => {
+        if (!ref || !token) return;
         const existing = get().orders ?? [];
         // Re-adding is normal: a tracking link can be opened repeatedly, and
         // the token in the link is the one to trust over anything stored.
-        const rest = existing.filter((o) => o.id !== id);
-        const placedAt = existing.find((o) => o.id === id)?.placedAt ?? new Date().toISOString();
+        const rest = existing.filter((o) => o.ref !== ref);
+        const placedAt = existing.find((o) => o.ref === ref)?.placedAt ?? new Date().toISOString();
         set({
-          orders: prune([{ id, token, placedAt }, ...rest]),
+          orders: prune([{ ref, token, placedAt }, ...rest]),
           orderToken: token,
         });
       },
@@ -195,12 +222,15 @@ export const useCartStore = create<CartState>()(
         orders: s.orders,
       }),
       // A browser that stored state before `orders` existed has an order token
-      // but no id to use it with, so there is nothing to recover - it simply
-      // starts with an empty list. Pruned on load so a long-abandoned order
-      // does not sit in the nav forever.
+      // but no key to use it with, so there is nothing to recover - it simply
+      // starts with an empty list. Entries saved under a numeric id are
+      // carried over by `adopt`. Pruned on load so a long-abandoned order does
+      // not sit in the nav forever.
       merge: (persisted, current) => {
-        const saved = (persisted ?? {}) as Partial<CartState>;
-        return { ...current, ...saved, orders: prune(saved.orders ?? []) };
+        const saved = (persisted ?? {}) as Partial<CartState> & {
+          orders?: LegacyTrackedOrder[];
+        };
+        return { ...current, ...saved, orders: prune(adopt(saved.orders ?? [])) };
       },
     }
   )

@@ -29,9 +29,9 @@ export function useTrackedOrders() {
   const orders = useCartStore((s) => s.orders);
 
   const results = useQueries({
-    queries: (orders ?? []).map(({ id, token }) => ({
-      queryKey: ["order", id],
-      queryFn: () => storefrontApi.getOrder(id, token),
+    queries: (orders ?? []).map(({ ref, token }) => ({
+      queryKey: ["order", ref],
+      queryFn: () => storefrontApi.getOrder(ref, token),
       // The order page uses the same key, so a stale-but-present order shows
       // instantly on navigation and refreshes behind the scenes.
       staleTime: 10_000,

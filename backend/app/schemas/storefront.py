@@ -127,7 +127,9 @@ class OrderTimelineStep(BaseSchema):
 
 
 class OrderRead(BaseSchema):
-    order_id: int
+    #: The order number the customer sees. Deliberately not the sale's primary
+    #: key, which would tell them how many orders the shop has ever taken.
+    reference: str
     total_amount: Decimal
     payment_status: str
     payment_method: str
